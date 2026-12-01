@@ -4,10 +4,10 @@ Written by `scripts/build-puzzles.mjs`. Do not edit by hand.
 
 - Terms in the dictionary: 386
 - Eligible (3 to 8 letter short name, one term): 154
-- Held for review: 15
-- **Usable pool: 139**
+- Held for review: 17
+- **Usable pool: 137**
 - Meets the 120 target.
-- Schedule: #1 on 2026-12-01 to #139 on 2027-04-18
+- Schedule: #1 on 2026-12-01 to #137 on 2027-04-16
 - Left out because the name holds several terms: 19
 - Left out by a `nopuzzle` flag: 0
 
@@ -15,7 +15,7 @@ Written by `scripts/build-puzzles.mjs`. Do not edit by hand.
 
 | Letters | Eligible | Held | Usable |
 |---|---|---|---|
-| 3 | 98 | 4 | 94 |
+| 3 | 98 | 6 | 92 |
 | 4 | 23 | 2 | 21 |
 | 5 | 12 | 6 | 6 |
 | 6 | 3 | 2 | 1 |

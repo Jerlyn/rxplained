@@ -4,7 +4,7 @@ Written by `scripts/build-puzzles.mjs`. Do not edit by hand.
 
 To publish a held puzzle after reading it, add its slug to `APPROVED` in `scripts/puzzle-config.mjs` and run `npm run build`. It joins the end of the schedule. To leave a term out for good, give it `"nopuzzle": true` in `data/terms.json`. To hold one the checks missed, add it to `HOLD` in the config (an already published puzzle cannot be dropped without choosing its replacement: the build says how).
 
-## Held, not published (15)
+## Held, not published (17)
 
 ### AAAAI (held)
 
@@ -127,6 +127,16 @@ To publish a held puzzle after reading it, add its slug to `APPROVED` in `script
 
 > Hint 2: Response Evaluation Criteria In Solid Tumors — the standardized criteria used to define and measure tumor response categories (CR, PR, SD, PD) in clinical trials.
 
+### RWE (held)
+
+- Term: RWE (Real World Evidence)
+- Slug: `rwe-real-world-evidence`
+- Held by hand: Hint 2 contains every word of the expansion.
+
+> Clue: Data that doesn't come from a controlled trial — it comes from what actually happens once a drug is out in ordinary clinical practice, messy real life included.
+
+> Hint 2: Safety and efficacy evidence generated from data collected during regular healthcare delivery, after a drug's approval, often used by HEOR teams to assess real-world cost-effectiveness.
+
 ### SWOT (held)
 
 - Term: SWOT
@@ -159,7 +169,17 @@ To publish a held puzzle after reading it, add its slug to `APPROVED` in `script
 
 > Hint 2: A strategic document outlining the characteristics of a target product for a particular disease, including intended use, target populations, and other desired attributes.
 
-## Published, worth a look (19)
+### TPS (held)
+
+- Term: TPS (Tumor Proportion Score)
+- Slug: `tps-tumor-proportion-score`
+- Held by hand: The Pitch clue spells the answer once its leading "The" is counted.
+
+> Clue: The percentage score from a PD-L1 test that helps decide whether a patient's tumor is likely to respond to a checkpoint inhibitor.
+
+> Hint 2: A scoring method quantifying the percentage of tumor cells expressing PD-L1, used to help determine eligibility for certain immunotherapies.
+
+## Published, worth a look (18)
 
 Not flagged by the hold rules, but the words of the expansion all appear somewhere in the text.
 
@@ -292,16 +312,6 @@ Not flagged by the hold rules, but the words of the expansion all appear somewhe
 > Clue: The automated follow-up that lands in a doctor's inbox right after a rep's visit, triggered with one click in the CRM instead of the rep having to actually sit down and write it themselves.
 
 > Hint 2: An automated email sent to an HCP, triggered by a sales representative following an in-person or virtual detail, used to reinforce key messaging or deliver follow-up content without requiring the rep to draft it manually.
-
-### RWE (published)
-
-- Term: RWE (Real World Evidence)
-- Slug: `rwe-real-world-evidence`
-- Hint 2: every word of "Real World Evidence" appears, scattered
-
-> Clue: Data that doesn't come from a controlled trial — it comes from what actually happens once a drug is out in ordinary clinical practice, messy real life included.
-
-> Hint 2: Safety and efficacy evidence generated from data collected during regular healthcare delivery, after a drug's approval, often used by HEOR teams to assess real-world cost-effectiveness.
 
 ### TKI (published)
 

@@ -13,4 +13,6 @@ export const APPROVED = [];
 // Held by a person: leaks the automatic checks cannot see. slug: reason (shown in puzzle_review.md).
 export const HOLD = {
   phrma: 'Hint 2 gives the full organization name, whose letters make up the answer in a way the initials check cannot see.',
+  'rwe-real-world-evidence': 'Hint 2 contains every word of the expansion.',
+  'tps-tumor-proportion-score': 'The Pitch clue spells the answer once its leading "The" is counted.',
 };

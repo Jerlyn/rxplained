@@ -1,0 +1,25 @@
+<div class="pagehead term-head">
+  <div class="wrap">
+    <nav aria-label="Breadcrumb"><p class="crumb"><a href="../../">Home</a> <span aria-hidden="true">/</span> <a href="../../browse/?cat={{category_query}}">{{category}}</a> <span aria-hidden="true">/</span> <span>{{term_text}}</span></p></nav>
+    <span class="tag">{{category}}</span>
+    <h1 tabindex="-1">{{term_html}}</h1>
+    <div class="lens-row lens-row-start" data-lens-row><span class="mono-label" id="lens-label-page">Show me</span>{{lens_page}}</div>
+  </div>
+</div>
+<div class="wrap page-body term-body" data-term-slug="{{slug}}">
+  <div class="pair">
+    <section class="pane pane-pitch"><h2 class="pane-label"><span aria-hidden="true">&#127917;</span> The Pitch (Playful)</h2><p>{{playful}}</p></section>
+    <section class="pane pane-real"><h2 class="pane-label"><span aria-hidden="true">&#128203;</span> The Reality (Official)</h2><p>{{real}}</p></section>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn save-btn" data-save-slug="{{slug}}" data-save-text aria-pressed="false"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-1.293-6.364 4.5 4.5 0 00-6.364 0L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg><span>Save</span></button>
+    <button type="button" class="btn" data-action="speak">Listen</button>
+    <button type="button" class="btn" data-action="share">Copy Dose Link</button>
+  </div>
+</div>
+<section class="section section-soft" aria-labelledby="related-heading">
+  <div class="wrap">
+    <div class="section-head"><h2 id="related-heading">More from {{category}}</h2><a class="text-link" href="../../browse/?cat={{category_query}}">See all in {{category}}</a></div>
+    <div class="card-grid">{{related}}</div>
+  </div>
+</section>

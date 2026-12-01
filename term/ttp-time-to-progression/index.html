@@ -1,13 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-base="../../" data-page="term">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TTP (Time to Progression) — RxPlained</title>
 <meta name="description" content="The countdown clock from diagnosis (or treatment start) to the moment the disease starts getting worse again.">
 <link rel="canonical" href="https://rxplained.com/term/ttp-time-to-progression/">
-<meta http-equiv="refresh" content="0; url=/#term=ttp-time-to-progression">
-
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RxPlained">
 <meta property="og:title" content="TTP (Time to Progression) — RxPlained">
@@ -20,19 +18,274 @@
 <meta name="twitter:description" content="The countdown clock from diagnosis (or treatment start) to the moment the disease starts getting worse again.">
 <meta name="twitter:image" content="https://rxplained.com/icons/icon-512.png">
 
-<meta name="theme-color" content="#020C28">
-<link rel="icon" href="https://rxplained.com/icons/icon-192.png">
-<style>
-  body {
-    background: #020C28; color: #C4C9D4; margin: 0; padding: 24px; min-height: 100vh;
-    display: flex; align-items: center; justify-content: center; text-align: center;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }
-  a { color: #4ADEDE; }
-</style>
-<script>location.replace("/#term=ttp-time-to-progression");</script>
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#020C28" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="../../manifest.json">
+<link rel="icon" href="../../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../../icons/icon-192.png">
+<link rel="preload" href="../../fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../css/app.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/fuse.js/7.0.0/fuse.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<script defer src="../../js/app.js"></script>
 </head>
-<body>
-  <p>Redirecting to <a href="/#term=ttp-time-to-progression">TTP (Time to Progression)</a> on RxPlained…</p>
+<body data-lens="both">
+<script>try{var l=localStorage.getItem('rx_lens');if(l==='pitch'||l==='reality')document.body.setAttribute('data-lens',l)}catch(e){}</script>
+<div class="orb orb-1" aria-hidden="true"></div>
+<div class="orb orb-2" aria-hidden="true"></div>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<header class="site-header" id="site-header">
+  <div class="wrap header-row">
+    <a href="../../" id="logo-home" class="logo" aria-label="RxPlained home"><span class="logo-mark" aria-hidden="true"><span></span></span><span class="logo-word" aria-hidden="true">RxPlained</span></a>
+    <form class="search search-header" id="header-search-form" role="search" aria-label="Site search" data-search action="../../browse/" method="get">
+  <div class="search-field">
+    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+    <label class="sr-only" for="header-search">Search pharma advertising terms</label>
+    <input class="search-input" id="header-search" name="q" type="search" role="combobox" aria-expanded="false" aria-controls="header-search-list" aria-autocomplete="list" placeholder="Search a term" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="search-go" type="submit" aria-label="Search"><span class="search-go-text" aria-hidden="true">Search</span><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <ul class="search-results" id="header-search-list" role="listbox" aria-label="Matching terms" hidden></ul>
+  <p class="sr-only" id="header-search-status" role="status"></p>
+</form>
+
+    <nav class="primary-nav" aria-label="Primary">
+      <a class="nav-link" href="../../browse/">Browse</a>
+      <a class="nav-link" href="../../saved/">Saved <span id="saved-count" class="count-badge">0</span></a>
+      
+    </nav>
+    <button id="open-study" type="button" class="btn study-open">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 4h12M4 7h16M5 10h14a1 1 0 011 1v8a1 1 0 01-1 1H5a1 1 0 01-1-1v-8a1 1 0 011-1z"/></svg>
+      <span>Study</span>
+    </button>
+    <button id="cmd-k-btn" type="button" class="btn header-cmdk" aria-label="Quick search ⌘K">⌘K</button>
+    <button id="open-submit" type="button" class="btn btn-accent header-submit" data-open-submit>Submit a term</button>
+  </div>
+</header>
+
+<div class="lensbar" id="lensbar" role="region" aria-label="Reading lens" hidden><div class="wrap lens-row"><span class="mono-label lens-label" id="lens-label-dock">Show me</span><div class="lens" role="group" aria-labelledby="lens-label-dock"><button type="button" data-lens-btn="pitch" aria-pressed="false">The Pitch</button><button type="button" data-lens-btn="both" aria-pressed="true">Both</button><button type="button" data-lens-btn="reality" aria-pressed="false">The Reality</button></div></div></div>
+<main id="main-content" tabindex="-1">
+<div id="page-view">
+<div class="pagehead term-head">
+  <div class="wrap">
+    <nav aria-label="Breadcrumb"><p class="crumb"><a href="../../">Home</a> <span aria-hidden="true">/</span> <a href="../../browse/?cat=Doctor%20Speak">Doctor Speak</a> <span aria-hidden="true">/</span> <span>TTP (Time to Progression)</span></p></nav>
+    <span class="tag">Doctor Speak</span>
+    <h1 tabindex="-1">TTP (Time to Progression)</h1>
+    <div class="lens-row lens-row-start" data-lens-row><span class="mono-label" id="lens-label-page">Show me</span><div class="lens" role="group" aria-labelledby="lens-label-page"><button type="button" data-lens-btn="pitch" aria-pressed="false">The Pitch</button><button type="button" data-lens-btn="both" aria-pressed="true">Both</button><button type="button" data-lens-btn="reality" aria-pressed="false">The Reality</button></div></div>
+  </div>
+</div>
+<div class="wrap page-body term-body" data-term-slug="ttp-time-to-progression">
+  <div class="pair">
+    <section class="pane pane-pitch"><h2 class="pane-label"><span aria-hidden="true">&#127917;</span> The Pitch (Playful)</h2><p>The countdown clock from diagnosis (or treatment start) to the moment the disease starts getting worse again.</p></section>
+    <section class="pane pane-real"><h2 class="pane-label"><span aria-hidden="true">&#128203;</span> The Reality (Official)</h2><p>The length of time from disease diagnosis or treatment until the disease begins to progress.</p></section>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn save-btn" data-save-slug="ttp-time-to-progression" data-save-text aria-pressed="false"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-1.293-6.364 4.5 4.5 0 00-6.364 0L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg><span>Save</span></button>
+    <button type="button" class="btn" data-action="speak">Listen</button>
+    <button type="button" class="btn" data-action="share">Copy Dose Link</button>
+  </div>
+</div>
+<section class="section section-soft" aria-labelledby="related-heading">
+  <div class="wrap">
+    <div class="section-head"><h2 id="related-heading">More from Doctor Speak</h2><a class="text-link" href="../../browse/?cat=Doctor%20Speak">See all in Doctor Speak</a></div>
+    <div class="card-grid"><article class="card"><span class="tag">Doctor Speak</span><h3><a class="stretch" href="../tumor-response-categories-cr-pr-sd-pd/">Tumor Response Categories (CR / PR / SD / PD)</a></h3><p><span class="s-p">Oncology&#x27;s four-tier report card for how a tumor reacted to treatment: Complete Response (gone), Partial Response (shrank), Stable Disease (held…</span><span class="s-r">Standardized tumor response categories used in oncology trials: Complete Response (disappearance of all detectable cancer), Partial Response…</span></p></article><article class="card"><span class="tag">Doctor Speak</span><h3><a class="stretch" href="../tx/">Tx</a></h3><p><span class="s-p">Medical shorthand for &#x27;treatment&#x27; — short enough to fit anywhere a chart or slide is running out of space.</span><span class="s-r">Standard medical abbreviation for treatment.</span></p></article><article class="card"><span class="tag">Doctor Speak</span><h3><a class="stretch" href="../types-of-medical-literature-primary-secondary-review/">Types of Medical Literature (Primary, Secondary &amp; Review)</a></h3><p><span class="s-p">Not all published research carries the same weight. A Primary article reports fresh, original study data. A Secondary article reanalyzes or builds…</span><span class="s-r">A Primary article/source presents original research data, typically following the introduction-methods-results-discussion (IMRAD) format. A…</span></p></article></div>
+  </div>
+</section>
+
+</div>
+<!-- Study mode: an in-page view (not a modal, not a route). Toggled with the hidden attribute.
+     Its title uses role="heading" instead of an h1 element so each page has exactly one h1. -->
+<div id="study-view" class="study" hidden>
+  <div class="study-head">
+    <div>
+      <p id="study-title" class="study-title" role="heading" aria-level="1">Study mode</p>
+      <p>Flip through terms and mark what sticks.</p>
+    </div>
+    <button id="study-close" type="button" aria-label="Close study mode" class="btn"><span aria-hidden="true">&times;</span><span>Close</span></button>
+  </div>
+
+  <div class="panel study-controls">
+    <div>
+      <label for="study-deck" class="form-label">Deck</label>
+      <select id="study-deck" class="field-input select-chevron"></select>
+    </div>
+    <div>
+      <p class="study-stats">
+        <span id="study-known"></span>
+        <span aria-hidden="true" class="study-sep">|</span>
+        <span class="sr-only">, </span>
+        <span id="study-learning"></span>
+      </p>
+      <!-- Deck progress this session. Not focusable and never announced on its own: the live region carries "N cards left". -->
+      <div id="study-progress" role="progressbar" aria-label="Progress through this deck" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" class="progress">
+        <div id="study-progress-fill" class="progress-fill" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="study-live" role="status" aria-live="polite" aria-atomic="true" class="sr-only"></div>
+
+  <article id="study-card" class="study-card panel panel-lg">
+    <div id="study-swipe-badge" aria-hidden="true" class="swipe-badge hidden"></div>
+    <p id="study-position" class="mono-label"></p>
+    <div>
+      <span id="study-category" class="tag"></span>
+      <h2 id="study-term" tabindex="-1"></h2>
+    </div>
+    <div id="study-front">
+      <p>Try defining it in your head first.</p>
+      <button id="study-reveal" type="button" aria-expanded="false" aria-controls="study-definition" class="btn btn-primary">Show definition</button>
+    </div>
+    <div id="study-definition" tabindex="-1" role="group" aria-label="Definition" class="hidden">
+      <div class="study-def">
+        <div class="pane pane-pitch">
+          <span class="pane-label"><span aria-hidden="true">&#127917;</span> The Pitch (Playful)</span>
+          <p id="study-playful"></p>
+        </div>
+        <div class="pane pane-real">
+          <span class="pane-label"><span aria-hidden="true">&#128203;</span> The Reality (Official)</span>
+          <p id="study-real"></p>
+        </div>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="study-learning-btn" type="button" disabled class="btn study-grade">Still learning</button>
+      <button id="study-known-btn" type="button" disabled class="btn btn-primary study-grade">Got it</button>
+      <button id="study-undo" type="button" disabled class="btn btn-ghost"><span aria-hidden="true">&#8617;</span> Undo</button>
+    </div>
+    <p class="study-hint-touch">After you show the definition, swipe right for Got it or left for Still learning. The buttons work too.</p>
+    <p class="study-hint-keys">Keys: Space or Enter shows the definition. Right arrow is Got it, left arrow is Still learning, U is Undo.</p>
+  </article>
+
+  <div id="study-empty" hidden class="panel panel-lg study-center">
+    <h2 id="study-empty-title" tabindex="-1">Nothing left to study here</h2>
+    <p id="study-empty-msg">This deck has no cards right now. Pick another deck above, or go back to the dictionary.</p>
+    <button id="study-empty-back" type="button" class="btn">Back to dictionary</button>
+  </div>
+
+  <div id="study-summary" hidden class="panel panel-lg study-center">
+    <h2 id="study-summary-title" tabindex="-1">Session complete</h2>
+    <div>
+      <p id="study-sum-known"></p>
+      <p id="study-sum-learning"></p>
+    </div>
+    <div class="actions" style="justify-content:center">
+      <button id="study-review-learning" type="button" class="btn btn-primary">Review still-learning terms</button>
+      <button id="study-summary-back" type="button" class="btn">Back to dictionary</button>
+    </div>
+    <button id="study-summary-undo" type="button" class="btn btn-ghost"><span aria-hidden="true">&#8617;</span> Undo last answer</button>
+  </div>
+
+  <p id="study-note" class="study-note">Progress is saved on this device and browser only. Clearing your browser data resets it.<span id="study-note-extra"></span></p>
+</div>
+
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <div>
+      <p class="footer-brand">RxPlained</p>
+      <p>RxPlained is a living dictionary. Something missing? Tell us.</p>
+    </div>
+    <nav class="footer-nav" aria-label="Footer">
+      <ul>
+        <li><a href="../../browse/">Browse</a></li>
+        <li><button type="button" id="open-submit-footer" data-open-submit>Submit a term</button></li>
+        <li><a href="../../saved/">Saved</a></li>
+        <li><a href="../../about/">About</a></li>
+        <li><a href="https://ko-fi.com/designlady" target="_blank" rel="noopener noreferrer">Support on Ko-fi</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+
+<!-- Cmd+K palette -->
+<div id="cmd-k-modal" class="modal-backdrop top hidden" role="dialog" aria-modal="true" aria-labelledby="cmd-modal-title">
+  <div class="palette">
+    <h2 id="cmd-modal-title" class="sr-only">Quick search</h2>
+    <div class="palette-head">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+      <label for="cmd-k-input" class="sr-only">Quick search terms</label>
+      <input type="text" id="cmd-k-input" class="palette-input" placeholder="Type to search terms or categories…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="cmd-k-results" aria-autocomplete="list">
+      <kbd>ESC</kbd>
+    </div>
+    <div id="cmd-k-results" class="palette-results" role="listbox" aria-label="Search results"></div>
+    <div class="palette-foot">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Select</span>
+      <span>RxPlained</span>
+    </div>
+  </div>
+</div>
+
+<!-- Submit-a-term modal -->
+<div id="submit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title">
+  <div class="modal">
+    <button id="close-submit-modal" type="button" class="modal-close" aria-label="Close dialog">&times;</button>
+    <div>
+      <h2 id="submit-modal-title">Propose a New Term</h2>
+      <p>Know pharma jargon we missed? Send it in — we read every submission.</p>
+    </div>
+    <form id="submit-form" class="form">
+      <input type="hidden" name="_subject" value="RxPlained term submission">
+      <div>
+        <label for="form-term" class="form-label">Term Name</label>
+        <input type="text" id="form-term" name="term" required placeholder="e.g. Fair Balance, Unbranded Campaign" class="field-input">
+      </div>
+      <div>
+        <label for="form-playful" class="form-label">The Pitch (Playful Definition)</label>
+        <textarea id="form-playful" name="definition" rows="2" required placeholder="The witty, realistic take on what it actually means…" class="field-input"></textarea>
+      </div>
+      <div>
+        <label for="form-real" class="form-label">The Reality (Official Definition)</label>
+        <textarea id="form-real" name="real" rows="2" required placeholder="The formal regulatory definition…" class="field-input"></textarea>
+      </div>
+      <div>
+        <label for="form-cat" class="form-label">Category</label>
+        <select id="form-cat" name="category" required class="field-input select-chevron">
+          <option value="">Select category…</option>
+          <option value="Doctor Speak">🩺 Doctor Speak</option>
+          <option value="Money Talk">💰 Money Talk</option>
+          <option value="Legal Says">⚖️ Legal Says</option>
+          <option value="Behind the Ad">🎬 Behind the Ad</option>
+          <option value="Ask Your Doctor">📺 Ask Your Doctor</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Send it in →</button>
+    </form>
+  </div>
+</div>
+
+<button id="back-to-top" type="button" aria-label="Back to top" class="back-to-top hidden">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+</button>
+
+<div id="toast-container" class="toasts"></div>
+
+<div id="install-banner" class="banner hidden" role="region" aria-label="Install RxPlained">
+  <div class="wrap banner-row">
+    <div class="banner-msg">
+      <span class="logo-mark" aria-hidden="true"><span></span></span>
+      <p id="install-banner-text">Install RxPlained for quick access from your home screen.</p>
+    </div>
+    <div class="banner-actions">
+      <button id="install-banner-action" type="button" class="btn btn-primary">Install</button>
+      <button id="install-banner-dismiss" type="button" aria-label="Dismiss install prompt" class="icon-btn">&times;</button>
+    </div>
+  </div>
+</div>
+
+<div id="consent-banner" class="banner hidden" role="region" aria-label="Analytics consent">
+  <div class="wrap banner-row">
+    <div class="banner-msg">
+      <span class="logo-mark" aria-hidden="true"><span></span></span>
+      <p>We use Google Analytics to see how people use RxPlained.</p>
+    </div>
+    <div class="banner-actions">
+      <button id="consent-decline" type="button" class="btn">No thanks</button>
+      <button id="consent-accept" type="button" class="btn btn-primary">Accept</button>
+    </div>
+  </div>
+</div>
+
+<script>(function(){var l=document.body.getAttribute('data-lens');document.querySelectorAll('[data-lens-btn]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-lens-btn')===l))});try{var s=JSON.parse(localStorage.getItem('rxplained:saved-terms')||'[]');var c=document.getElementById('saved-count');if(c&&Array.isArray(s))c.textContent=s.length}catch(e){}})();</script>
 </body>
 </html>

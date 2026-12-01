@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" data-base="{{base}}" data-page="{{page}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+{{head_extra}}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RxPlained">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{og_description}}">
+<meta property="og:url" content="{{canonical}}">
+<meta property="og:image" content="{{og_image}}">
+{{og_image_size}}
+<meta name="twitter:card" content="{{twitter_card}}">
+<meta name="twitter:title" content="{{title}}">
+<meta name="twitter:description" content="{{og_description}}">
+<meta name="twitter:image" content="{{og_image}}">
+
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#020C28" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="{{base}}manifest.json">
+<link rel="icon" href="{{base}}icons/icon-192.png">
+<link rel="apple-touch-icon" href="{{base}}icons/icon-192.png">
+<link rel="preload" href="{{base}}fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{base}}fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{base}}css/app.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/fuse.js/7.0.0/fuse.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<script defer src="{{base}}js/app.js"></script>
+</head>
+<body data-lens="both">
+<script>try{var l=localStorage.getItem('rx_lens');if(l==='pitch'||l==='reality')document.body.setAttribute('data-lens',l)}catch(e){}</script>
+<div class="orb orb-1" aria-hidden="true"></div>
+<div class="orb orb-2" aria-hidden="true"></div>
+<a href="#main-content" class="skip-link">Skip to content</a>
+{{header}}
+<div class="lensbar" id="lensbar" role="region" aria-label="Reading lens" hidden><div class="wrap lens-row"><span class="mono-label lens-label" id="lens-label-dock">Show me</span>{{lens_dock}}</div></div>
+<main id="main-content" tabindex="-1">
+<div id="page-view">
+{{content}}
+</div>
+{{study}}
+</main>
+{{footer}}
+{{overlays}}
+<script>(function(){var l=document.body.getAttribute('data-lens');document.querySelectorAll('[data-lens-btn]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-lens-btn')===l))});try{var s=JSON.parse(localStorage.getItem('rxplained:saved-terms')||'[]');var c=document.getElementById('saved-count');if(c&&Array.isArray(s))c.textContent=s.length}catch(e){}})();</script>
+</body>
+</html>

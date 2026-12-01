@@ -1,56 +1,120 @@
 # RxPlained
 
-The pharmaceutical advertising dictionary — 386 terms from inside the industry, decoded with a sense of humor. Search, browse by category, and get a new Word of the Day, every day, automatically.
+The pharmaceutical advertising dictionary — 386 terms from inside the industry, decoded with a sense of humor. Search from anywhere, browse by category or letter, read either side or both, and get a new Word of the Day, every day, automatically.
 
 ## What's here
 
 ```
 rxplained/
-├── index.html          # App shell — markup + Tailwind CDN config
-├── css/styles.css       # Custom layer Tailwind can't do: glass panels, orbs, focus ring, reduced-motion override
-├── js/app.js             # RxPlainedApp class — search (Fuse.js), filtering, Cmd+K palette, Word of the Day
-├── data/terms.json      # The 386-term dataset — source of truth
+├── src/
+│   ├── styles/main.css     # Stylesheet source (Tailwind CLI input: tokens, components, fonts)
+│   └── templates/          # Shared head/header/footer/dialogs/Study view, plus one body per page
 ├── scripts/
-│   └── generate_term_pages.py  # Generates term/, sitemap.xml, robots.txt from terms.json — see below
-├── term/                 # Generated — one static shim page per term, for social-preview crawlers
-├── sitemap.xml            # Generated
-├── robots.txt             # Generated
-├── manifest.json        # PWA manifest (installable, standalone display)
-├── sw.js                 # Service worker — offline caching of app shell + data
-├── icons/                # PWA icons (192px, 512px)
+│   └── generate_term_pages.py  # Builds every HTML page, sitemap.xml and robots.txt
+├── js/app.js               # RxPlainedApp: search, combobox, lens, Browse, Saved, Study, dialogs
+├── data/terms.json      # The 386-term dataset — source of truth
+├── css/app.css             # Built, minified, committed. Do not edit by hand
+├── fonts/                  # Self-hosted WOFF2 plus their OFL license files
+├── index.html              # Built: Home
+├── browse/ saved/ about/   # Built
+├── 404.html                # Built: not found, and the offline fallback
+├── term/                   # Built: one full page per term
+├── sitemap.xml, robots.txt # Built
+├── sw.js                   # Service worker: offline caching
+├── manifest.json, icons/, images/
+├── package.json            # Tailwind CLI and npm scripts
 └── README.md
 ```
 
-**No build step** — Tailwind CSS is loaded via its CDN script (JIT-compiled in the browser), not a compiled stylesheet. That's a deliberate trade-off, not an oversight: it keeps the "no build step, edit and refresh" workflow intact, at the cost of full offline support (see *Known gaps* below) and a small runtime compile cost on first paint. Other dependencies: Fuse.js (fuzzy search fallback), canvas-confetti (save/submit micro-delight), and two Google Fonts — all from CDN, no package manager involved.
+## Build
+
+The site is vanilla HTML and JavaScript with no framework. There are two build steps, and **both outputs are committed**, so GitHub Pages serves the repository as it is.
+
+```
+npm install          # once
+npm run build        # pages, then CSS
+npm run build:pages  # python3 scripts/generate_term_pages.py
+npm run build:css    # Tailwind CLI: src/styles/main.css -> css/app.css, minified
+npm run watch:css    # rebuild CSS while editing
+```
+
+- **Tailwind** is the v4 CLI (`tailwindcss` and `@tailwindcss/cli` 4.3.5), replacing the Play CDN, which Tailwind documents as development-only. `main.css` imports Tailwind with `source(none)` and lists its sources (`src/templates`, `js/app.js`, the generator), so a class name used anywhere else produces no CSS.
+- **Browser floor** for Tailwind v4: Safari 16.4+, Chrome 111+, Firefox 128+. Older browsers get a badly styled page. If they matter, stay on Tailwind 3.4.
+- Run `npm run build` after changing `terms.json`, a template or the generator; run `build:css` after changing `main.css` or a class name in `app.js`. Bump `CACHE_NAME` in `sw.js` for every deploy.
+- Shared header, footer, dialogs and Study view exist once, in `src/templates/`. Never edit a built HTML file.
+- Fuse.js and canvas-confetti still load from public CDNs and are precached.
 
 ## Local preview
 
 ```
 python3 -m http.server 8000
 ```
-then visit `http://localhost:8000`. (Opening `index.html` directly via `file://` won't work — the `fetch()` call for `terms.json` needs an actual server, even a local one.)
+then visit `http://localhost:8000`. (Opening a file with `file://` won't work: `terms.json` is fetched.) The service worker is cache-first, so during development either bump `CACHE_NAME`, or unregister the worker in DevTools.
 
 ## Deploying
 
-1. Regenerate the per-term pages if `data/terms.json` has changed since the last deploy: `python3 scripts/generate_term_pages.py` (see *Per-term pages & social sharing* below). Commit the result — `term/`, `sitemap.xml`, and `robots.txt` are generated files checked into the repo, not built at deploy time.
-2. Push this repo to GitHub.
-3. Enable **GitHub Pages** (Settings → Pages → deploy from `main` branch), or connect the repo to **Netlify** / **Vercel** for a faster CDN and cleaner custom-domain setup.
-4. In Porkbun's DNS settings for `rxplained.com`, point the domain at whichever host you chose (CNAME to Vercel/Netlify, or the `A`/`ALIAS` records GitHub Pages provides).
-5. Confirm HTTPS is active on the new host (all three options above provide free SSL) — required for the service worker/PWA install prompt to work.
+1. `npm run build`, bump `CACHE_NAME` in `sw.js`, and commit the sources together with the built files.
+2. Push to `main`. GitHub Pages serves the repository root at `rxplained.com` (see `CNAME`).
+3. Confirm HTTPS is active (required for the service worker and install prompt).
+
+## Routes
+
+| URL | What it is |
+|---|---|
+| `/` | Home: hero, search, popular searches, lens, five category shelves, Word of the Day |
+| `/browse/` | Every term as a collapsed row. `?q=`, `?cat=` and `?l=` (first letter, `#` for numbers) are read on load and kept in sync |
+| `/term/<slug>/` | One full page per term, readable without JavaScript |
+| `/saved/` | Saved terms (`noindex`) |
+| `/about/` | About |
+| `/404.html` | Not found, and what the service worker shows offline for a page never visited |
+| `/#term=<slug>` | Old deep link. Resolves a term or alias slug, then redirects to `/term/<slug>/?r=1`. Unknown slugs show the "couldn't find that term" toast |
+
+A **Play** link appears in the header automatically once `/play/index.html` exists. Study mode stays reachable from the header until then.
+
+## Search combobox
+
+Both search fields (hero and header) follow the [WAI-ARIA APG combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) with a listbox popup (checked November 2026; the page shows no date, and its source file was last committed 2025-09-02).
+
+- Input: `role="combobox"`, `aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant`. Results: `role="listbox"` with `role="option"`.
+- Down and Up move the active option and **wrap** (the APG also allows stopping at the ends). Alt+Down opens without choosing. Enter opens the active option, or with none sends the query to Browse. Escape closes the list; a second Escape clears the field. Tab and outside clicks close.
+- A polite status region announces the count ("5 matching terms. Use up and down arrows to review."). The active option has an inset outline and an Enter glyph, so it does not rely on color.
+- Ranking is `searchTerms()`, unchanged: term-name substring matches, then alias matches, then Fuse. Eight results are shown.
+- On Home the header search appears once the hero search has scrolled away; elsewhere it is always there. At 640px and below it is a second header row (overlaid on Home, so it never shifts the page).
+- `/` focuses whichever search is on screen. Cmd/Ctrl+K opens the palette on every page; on Browse choosing a result opens that row, elsewhere it opens the term page.
+- There is deliberately no rotating placeholder.
+
+## Lens: The Pitch | Both | The Reality
+
+- A labelled group ("Show me") of three `aria-pressed` buttons; the pressed one also shows a checkmark. Default **Both**. Stored in `localStorage['rx_lens']`; every storage call is in try/catch.
+- It is only `body[data-lens]`: CSS shows or hides `.pane-pitch` / `.pane-real` and the paired snippet spans `.s-p` / `.s-r`, so nothing re-renders and focus stays put. **Every new definition snippet must carry both spans.** In Both, snippets show the Pitch.
+- Panels sit side by side above 900px in Both and stack below.
+- When the inline row scrolls away, a docked copy (`#lensbar`) appears under the header. **It must stay a sibling of the header, `position: fixed`**: inside an element with `backdrop-filter`, `transform` or `filter` a fixed child becomes relative to it, and focusing it scrolls the page. Its `top` is the measured header height (`--head-h`). It is off when the viewport is 500px tall or less, as is the sticky header.
+- A 450ms flip runs on change only when the visitor has not asked for reduced motion.
+- Study cards ignore the lens: a flashcard reveals both sides.
+
+## Fonts and licenses
+
+Space Grotesk (headings), Plus Jakarta Sans (body) and JetBrains Mono (labels) are self-hosted variable WOFF2 files, Latin subset, from the `@fontsource-variable/*` 5.3.0 packages, with `font-display: swap`. The first two are preloaded. All three are under the SIL Open Font License 1.1: see `fonts/OFL-space-grotesk.txt`, `fonts/OFL-plus-jakarta-sans.txt` and `fonts/OFL-jetbrains-mono.txt`. The current data uses no character outside the Latin subset; a future one falls back to a system font.
+
+## Foundation pass, 30 November 2026
+
+Replaced the Tailwind CDN with a committed CSS build, self-hosted the fonts, split Home from Browse, made term pages real pages, added the sticky search combobox, the lens, and a light theme as the default (the navy glass theme remains under `prefers-color-scheme: dark`). `CACHE_NAME` is `rxplained-v54`. `css/styles.css` is gone.
+
+- **Measured, mobile Lighthouse on Home** (local gzip server, median of 5): Performance 92 to 100, Accessibility, Best Practices and SEO 100 before and after, LCP 2.30s to 0.75s, CLS 0.118 to 0. Fonts alone, on the old markup: CLS 0.118 with Google Fonts, 0.095 self-hosted. Browse and Saved score Performance 98, CLS 0 (Saved's SEO score of 66 is the intentional `noindex`).
+- **CSS swap alone**, before the redesign: pixel differences against the CDN at 1280 and 390 were 0 to 5.8% per screen after three compatibility rules; what remained was 1 to 2px from v4's unitless line heights.
+- **Verified in Chromium with real key presses**: Tab and Shift+Tab never hide focus under the header, docked bar or consent banner; combobox, lens, old links (every term page and alias), filters, Save, Submit, Cmd+K, `/`, Study, Shuffle and chips; upgrade from the v53 service worker and offline use; axe 0 violations and computed text contrast in both themes at 1280 and 390; no horizontal scroll from 320px (and at 320×256, the 400% zoom equivalent); text-spacing override; targets 44px below 1024px.
+- **Not verified**: Safari, Firefox, real phones, any screen reader, and the live site after deploy.
+- **Term data was not touched.** The wireframe shows a source line on each term page; the data has no source field, so there is none.
 
 ## Per-term pages & social sharing
 
-Sharing a term used to be pointless: deep links use a URL *fragment* (`#term=slug`), and fragments are never sent to a server — not to a social-preview crawler (Facebook, Slack, Twitter/X…), not to anything. Every shared link showed the same generic site-wide preview no matter which term it was.
+Each term has a complete static page at `term/<slug>/index.html`: its own title, description and Open Graph tags, both definitions in the HTML (so crawlers and visitors without JavaScript can read them), the lens, Save, Listen, Copy Dose Link and three related terms. "Copy Dose Link" copies this URL. `scripts/generate_term_pages.py` builds them along with every other page, `sitemap.xml` and `robots.txt`, using only Python's standard library.
 
-`scripts/generate_term_pages.py` fixes this by generating one lightweight static page per term at `term/<slug>/index.html`. Each one is *not* a duplicate of the app — it's a shim that carries that term's own `<title>`/description/Open Graph/Twitter tags for crawlers, then immediately redirects a real visitor into the full app at `/#term=<slug>` (the app's existing deep-link handling, unchanged). The "Copy Dose Link" button on every card now copies this `/term/<slug>/` URL instead of the old hash link.
+`LEGACY_REDIRECTS` in the generator keeps retired slugs working with a tiny redirect page. When renaming an already-deployed term, add its old slug there and keep the old name as an alias.
 
-Run it after editing `terms.json`:
-```
-python3 scripts/generate_term_pages.py
-```
-This also regenerates `sitemap.xml` and `robots.txt`. All of it is static output — no server, no framework, nothing installed beyond Python's standard library — but it *is* a real generation step you have to remember to re-run and commit, which is a deliberate, disclosed exception to this project's "no build step" rule. The alternative (a serverless/edge function to inject tags at request time) would avoid that, at the cost of ruling out GitHub Pages as a host. Static generation was chosen to keep hosting flexible.
+`BASE_URL` at the top of the script is hardcoded to `https://rxplained.com` for absolute canonical and OG URLs.
 
-One thing to check before relying on this in production: `BASE_URL` at the top of the script is hardcoded to `https://rxplained.com` for absolute canonical/OG URLs. Update it if the real deployed domain ends up different.
+The paragraphs below are history from before November 2026, when these pages were redirect shims into a single page app.
 
 **Hash matching stays isolated from search.** The client-side handler for `#term=<slug>` is `checkDeepLink()` in `js/app.js` — a plain `Array.find()` against the canonical `this.terms` array (as loaded from `terms.json`), matching on `slugify(t.term)` or, as a fallback, `slugify()` of any of the term's `aliases`. It deliberately does *not* call `searchTerms()` or touch the Fuse index: those are fuzzy and rank-ordered, which is right for a search box but wrong for a deep link — a hash should resolve to exactly one term or none, never an approximate match. If this function is ever refactored, keep it a standalone exact-match lookup against the full terms array; routing it through the search-bar logic (even indirectly, e.g. via a shared "find best match" helper) risks resolving to the wrong term, since real term names contain spaces/parentheses that never literally match a hyphenated slug string, forcing every lookup through fuzzy fallback. `scripts/generate_term_pages.py` and `js/app.js` each implement their own `slugify()` — verified to produce identical output for all 354 terms, but there is no single shared source of truth, so re-verify parity (`python3 scripts/generate_term_pages.py` regenerates pages; compare against the client's `slugify()`) if either one changes.
 
@@ -145,18 +209,19 @@ Valid `category` values: `Doctor Speak`, `Money Talk`, `Legal Says`, `Behind the
 
 ## Interface
 
-- **Word of the Day** and every term card show both sides at once — 🎭 The Pitch (the playful, roasted take) and 📋 The Reality (the official definition) — side by side on desktop, stacked on mobile. No click needed to see the full definition.
-- **Category filter** is a horizontal row of pill chips (including a "Saved" pill), each showing a live count. Search, sort (A–Z / Z–A / Random), and the pill row combine to narrow the list; when a category filter is hiding a real match elsewhere, the empty state says so and offers a one-click "See results in all categories" that clears just the category filter, preserving the search.
-- **Cmd+K / ⌘K** opens a quick-search palette: type to filter, arrow keys to move the highlight, Enter to jump straight to that term (scrolls to it and gives it a brief highlight pulse). Built as a proper ARIA combobox/listbox (`aria-activedescendant`, `role="option"`), not just visual hints — Escape or a click outside closes it.
-- **Save** (heart), **Copy Dose Link** (share), and **Listen** (text-to-speech via the browser's `speechSynthesis` API, where supported) are icon buttons on every card and on Word of the Day. Save persists to `localStorage`; deep links (`#term=slug`) find, scroll to, and highlight the matching card on load.
-- **Submit a Term** posts to Formspree (`https://formspree.io/f/mvkpwkze`) with success/error states surfaced through the toast component — submissions land in the Formspree dashboard, not a local-only array.
-- Small celebratory confetti burst on save and successful submit — skipped automatically for anyone with `prefers-reduced-motion` set.
-- **Install prompt**: a dismissible bottom banner appears once the browser signals the app is installable (`beforeinstallprompt`, Chrome/Edge/Android) or, on iOS, shows "tap Share → Add to Home Screen" instead (iOS has no programmatic install trigger, so a button that did nothing would be worse than instructions). Dismissal is remembered in `localStorage`; already-installed visits (`display-mode: standalone`) never see it.
-- **"More from [Category]"** (chips are 44px tall below 1024px and 28px from 1024px up, see *Target sizing* below; one shared renderer builds them for the cards and for Word of the Day): every card and Word of the Day link to a few other terms in the same category — the next ones alphabetically, wrapping around. Deliberately not a fabricated "related terms" claim; there's no data to support real semantic relatedness yet, so this only ever reflects the one relationship the data actually has (shared category).
+- **Home** is a search stage with category shelves and Word of the Day. **Browse** lists every term as a collapsed row; a row builds its two panels, actions and related terms the first time it opens. Rows use `content-visibility: auto` and the list is not paginated, so Ctrl+F still finds term names and A to Z works. (Definitions of rows never opened are not findable with Ctrl+F; use the filter.)
+- **Filters on Browse**: text filter, sort (A to Z, Z to A, Random), category pills including Saved, and first-letter buttons. Pills and letters are never re-rendered, so focus and scroll position hold. The result count is a `role="status"` region, empty at render and filled about 60ms later.
+- **Cmd+K / Ctrl+K** opens the quick-search palette (a combobox with a listbox); Escape or a click outside closes it.
+- **Save** (heart), **Copy Dose Link** and **Listen** (the browser's `speechSynthesis`). Save persists to `localStorage` and has its own page.
+- **Submit a term** posts to Formspree (`https://formspree.io/f/mvkpwkze`). The header button is hidden below 900px; the footer link is always there.
+- Cards with one link use a stretched link: the title is the only link, its `::after` covers the card, and keyboard focus rings the card.
+- Confetti on save and submit, skipped for `prefers-reduced-motion`, as are card lift and the lens flip.
+- **Install prompt** and **consent banner** are unchanged in behavior.
+- **"More from [Category]"** links the next terms alphabetically in the same category. It is not a claim of relatedness.
 
 ## Study mode
 
-A flashcard view for learning terms instead of only looking them up. Open it with the **Study** button in the header (next to Submit a Term). It swaps in place of the dictionary inside the same page: not a modal, not a separate page, and **it never touches the URL**, so `#term=` deep links, `checkDeepLink()` and the static `/term/<slug>/` pages are entirely unaffected. All of it lives in `js/app.js` (the `// ---------- Study mode ----------` block), `#study-view` in `index.html`, and a few rules at the end of `css/styles.css`.
+A flashcard view for learning terms instead of only looking them up. Open it with the **Study** button in the header (next to Submit a Term). It swaps in place of whatever page you are on: not a modal, not a separate page, and **it never touches the URL**. All of it lives in `js/app.js` (the `// ---------- Study mode ----------` block), `src/templates/study.html`, and the Study rules in `src/styles/main.css`.
 
 **Card flow.** The front shows the category, the term, "Try defining it in your head first." and a **Show definition** button. Revealing shows the playful line and the official definition and only then enables **Got it** and **Still learning**. Grading is disabled until reveal on every input path: buttons, keys and swipe. **Undo** reverses the last grade (single step), restoring both the card and its previous stored status.
 
@@ -201,86 +266,59 @@ Keys are `slugify(term)`. Every read and write is wrapped in try/catch: unavaila
 
 ## Current-state snapshot
 
-Written against the repo as it actually is, so future handoff prompts can start from facts rather than assumptions. (Several earlier prompts assumed a "single-column list" and an "expand-in-place" card; neither exists any more.)
+Written against the repo as it is, so future handoff prompts can start from facts.
 
-**Styling stack.** Tailwind via its CDN script, configured inline in `index.html` (`tailwind.config`; the full token list is under *Color tokens* below). `css/styles.css` (about 100 lines, no `@apply`) holds only what utilities can't: the glass panel and its three custom properties (`--glass-bg`, `--glass-border`, `--glass-border-hover`), the two ambient orbs, the global double-ring `:focus-visible`, the reduced-motion override, and seven Study rules. So class names like `border-slate-500` or `bg-navy-950` in reports are the literal classes in the markup, not shorthand for CSS variables. "Vanilla" in older prompts means no build step and no JS framework, not no Tailwind.
+**Styling stack.** Tailwind v4 CLI over `src/styles/main.css`. Most styling is component classes there (`.card`, `.pane`, `.row`, `.btn` and so on) driven by CSS variables; utilities are used sparingly (`hidden`, `sr-only`).
 
-**Header controls, left to right** (44px tall below 1024px, 32px from 1024px up, see *Target sizing*; no horizontal overflow from 320px up):
-1. Logo link `#logo-home`, `aria-label="RxPlained home"`. The wordmark appears from 450px and the tagline from 640px.
-2. Quick search `#cmd-k-btn`, `aria-label="Quick search"`. Icon only below `md`; the ⌘K hint appears from `sm`.
-3. Saved `#saved-filter-badge`, `aria-label="Show saved terms"`, heart plus count badge; the word "Saved" appears from `sm`.
-4. Study `#open-study`, visible "Study" label at every width, accessible name from that text. Below 360px it stacks icon over label (11px); from 360px it is an inline icon and label pill.
-5. Submit Term `#open-submit`. A "+" below `sm`, "+ Submit Term" from `sm`.
+**Header, left to right**: logo, search (second row at 640px and below), nav pill (Browse; Saved with count; Play only if `/play/` exists), Study, ⌘K and Submit a term (both from 900px). The wordmark shows from 761px.
 
-**Cards.** Dictionary cards (and Word of the Day) show both sides at once, with The Pitch and The Reality side by side from `md` and stacked below it. There is no expand or collapse, and the only disclosure in the app is Study's. The same Pitch/Reality dual-pane markup exists in three places (Word of the Day in `index.html`, the Study reveal in `index.html`, and `renderTermCard()` in `app.js`), kept identical by copy, not by a shared component; change one and change all three. Study's card has a front (category, term, prompt, **Show definition** button with `aria-expanded` and `aria-controls="study-definition"`) and a hidden `role="group"` definition region that the reveal shows. The reveal button leaves view once expanded. Grading buttons are `disabled` until then. Counter text is "N cards left".
+**Browser storage.** `localStorage` only:
 
-**Browser storage.** `localStorage` only; there is no `sessionStorage` and no cookie set before consent:
 | Key | Value |
 |---|---|
-| `rxplained:saved-terms` | JSON array of term slugs (Save/heart) |
+| `rxplained:saved-terms` | JSON array of term slugs |
 | `rxplained:study:v1` | `{ "<slug>": { "status": "known" \| "learning", "updatedAt": <ms> } }` |
+| `rx_lens` | `"pitch"`, `"both"` or `"reality"` |
 | `rxplained:analytics-consent` | `"granted"` or `"denied"` |
-| `rxplained:install-dismissed` | `"1"` once the install banner is dismissed |
+| `rxplained:install-dismissed` | `"1"` once dismissed |
 
-Not storage, but state worth knowing about: while Study is open the current history entry carries `{ rxStudy: true }` (see *Study mode*).
+While Study is open the current history entry carries `{ rxStudy: true }`.
 
-**Cache.** `sw.js` `CACHE_NAME` is bumped on every HTML, JS, CSS or data change; check the head of that file for the live value rather than trusting a doc.
+**Service worker.** Cache-first for the app shell and data. Install fetches with `cache: 'reload'` so a new version never precaches stale files; navigations ignore the query string; a page not yet cached is revalidated with the server; offline and unvisited shows `404.html`. After a deploy, the first visit still shows the old copy and the next one the new.
 
 ## Color tokens
 
-The single source of truth is the `tailwind.config` block in `index.html`. Use these class names, not raw hex values and not other shades of the same hue.
+Defined as CSS variables at the top of `src/styles/main.css`: light on `:root` (the default), dark overrides under `@media (prefers-color-scheme: dark)`. Use the semantic variables (`--ink`, `--heading`, `--muted`, `--link`, `--line`, `--strong`, `--surface`, `--primary-bg` …), not raw hex.
 
-| Token | Value | Use |
-|---|---|---|
-| `navy-950` | `#020C28` | page background, deepest surfaces |
-| `navy-900` | `#0A1638` | raised surfaces: controls, modals, kbd chips |
-| `teal-400` | `#4ADEDE` | primary accent: buttons, focus ring, links, borders (often at `/20`, `/30`, `/40`) |
-| `teal-300` | `#72F2F2` | light teal: labels, gradient end |
-| `pink-500` | `#DE6399` | secondary accent: fills, error toast |
-| `pink-400` | `#F47DB1` | light pink: text on dark, "The Pitch" labels, gradient start |
-| `purple-400` | `#9D7AE8` | the legible brand purple: Pitch pane borders, gradient middle. 5.88:1 on navy-950 |
-| `mist-200` / `300` / `400` / `500` / `700` | `#E2E8F0` / `#CBD5E1` / `#94A3B8` / `#64748B` / `#334155` | named neutrals (see below) |
+| Brand | Value | Light theme use | Dark theme use |
+|---|---|---|---|
+| navy | `#020C28` | headings, 2px card borders, pressed state | page |
+| purple | `#36069A` | links, focus ring, primary fill (white text) | ambient glow only |
+| teal | `#4ADEDE` | fills with navy text | links, focus ring, primary fill |
+| pink | `#DE6399` | accent fill with navy text; heart icon | accent |
+| tints | `#EFE9FB` `#FCE4EE` `#DAF7F7` | shelf, Pitch and Reality backgrounds | navy glass instead |
 
-**Naming convention:** `hue-shade`, where the shade number is the Tailwind-style lightness step (950 darkest, 300 lightest) and the hue is the brand color's family. Add a new shade to the config before using it.
-
-**Two things that are not obvious:**
-- **`extend` merges with Tailwind's built-in palette**, so only the shades in the table are brand. `pink-300`, `teal-200`, `purple-300` and every other shade of these hues still resolve, silently, to Tailwind's default colors. That is how `text-pink-300` and `via-purple-300` ended up in the markup. If a class names a shade that is not in the table, it is drift.
-- **The raw brand purple `#36069A` is deliberately not a foreground token.** It measures 1.4 to 1.5:1 against navy, so as text or a border it would fail even the 3:1 UI minimum. It stays where it already was: the ambient glow (the orb in `css/styles.css`). `purple-400` is the separate tint to use wherever purple has to be legible.
-
-**Neutrals (`mist`).** These are aliases for the Tailwind `slate` values the site already used, added so the greys are documented as intentional. About 98 existing call sites still say `slate-*`; they resolve to the same values, were not renamed (no behavior change, real regression risk), and new code should prefer `mist-*`. Roles: `200` emphasised body text; `300` body text; `400` secondary text, hints and icons (6.91:1 on navy-900); `500` field and control borders on glass panels (3.72:1 on navy-900, 3.89:1 on glass); `400` at 70% opacity for borders of controls on the bare page and for dividers (3.18:1 against the worst-case page); `700` for decorative hairlines only (about 1.7:1), never a field or control boundary. Opacity modifiers work as usual (`border-mist-400/70`).
-
-**Stated exception: the Pitch and Reality pane borders are decorative.** The borders of the two panes (`border-purple-400/20` and `border-teal-400/20`, on Word of the Day, every dictionary card, and the Study reveal) paint at about 1.3 to 1.5:1 against their surroundings, under the 3:1 this project applies to dividers and field boundaries. That is accepted on purpose, not inherited by accident: the distinction between the two panes is carried by their text labels ("THE PITCH (PLAYFUL)", "THE REALITY (OFFICIAL)"), the border only adds a tint, and the same reasoning already covers buttons and chips whose own text names them. Nothing identifies a control or conveys information by that border alone. If that is ever reversed, raise both pane borders together (for example to `/40` or a lighter token) and change all three copies of the markup.
-
-**Where the same hex lives outside Tailwind** (so a future palette change finds all of them): `css/styles.css` (the orbs, the focus ring, `--glass-*`) and `scripts/generate_term_pages.py` (the term-page stub template, deliberately plain hex because those pages load no CSS framework).
-
-## Target sizing
-
-One rule, keyed off a single width breakpoint: **`lg`, 1024px** (the same breakpoint the Study layout already uses). It is a width media query on purpose, not `pointer: coarse` or `hover: none`, which can misreport on touchscreen laptops.
-
-- **Below 1024px (phones and tablets, including iPad portrait): every interactive target keeps the 44px minimum**, exactly as before.
-- **From 1024px up, these targets tighten** with `lg:` utility classes (and nothing else changes): header Quick search, Saved, Study and Submit buttons (32px tall, widths unchanged), the Word of the Day and term-card icon buttons (32×32), related-term chips (28px tall), category filter pills (about 34px tall, set by their count badge), and Shuffle Random Term (32px tall).
-- **The floor is WCAG 2.2 SC 2.5.8 (Target Size, Minimum): 24×24 CSS pixels**, which applies to rendered size on any device. Measured in the browser at 1024, 1280 and 1920px across all 2,256 visible interactive elements, nothing named above is under 28 in either dimension, so the spacing exception is not needed for any of them. The only visible targets under 24px are the footer "Tell us" button (34×16), which sits inside a sentence and so falls under the inline exception, and the skip link, which is a 1×1 off-screen element until it takes focus.
-- **Not part of this rule and still 44px at every width**: the logo link, form fields and the sort select, the clear-search button, the Study view's controls, modals, banners and the footer links.
-- **Caveat worth knowing**: a width breakpoint cannot tell a laptop from a landscape iPad, which is 1024px or wider. Those touch users get the 32px targets. They clear the 24px floor but not the 44px comfort target. That was the trade accepted for a width-based rule.
-- **To add a new target**: give it `min-h-[44px]` for small screens, then an `lg:` override down to at least 24px (28 or 32 to match its neighbours). Do not go below 24px without checking the spacing exception.
-- **Lesson from the first version of this rule: verify content centering at both sizes, don't assume it.** The icon buttons were plain `<button>`s whose `svg` is `display: block`, so the icon sat at the left edge of the box instead of in the middle (5 to 7px off at 32px, and about 5px off on the term-card icons at 44px too). Shrinking the button only made it visible. Icon-only buttons now carry `flex items-center justify-center` at every size, so the icon centers whatever the box is. Measure the icon's center against the button's center in the browser at both sizes (they must match within 1px), and tab to the new target with a real keyboard to confirm the focus ring is fully visible and not clipped by a scrolling or `overflow-hidden` ancestor.
-
-## Keyboard focus management
-
-Two rules that axe cannot check, so they were tested with real key presses.
-
-- **Activating a category pill keeps focus on it.** Rendering the pill row replaces its buttons, which used to drop focus to `<body>`. `selectCategory()` now notes whether focus was inside the row, and if so re-focuses the re-rendered pill for the same category (`focus({ preventScroll: true })`). Callers outside the row (the header Saved badge, the empty-state "see results in all categories" button) are unaffected and never pull focus into the row. A focused pill is also scrolled fully into view horizontally (see the pill-row note in the dated entries) so its ring is never clipped.
-- **The sticky header must not cover a focused control.** The header is 80px tall and sticky. When Shift+Tab moved to a control already inside the viewport but under the header (a card's icon row at 72px from the top, for example), the browser did not scroll, so the control and its ring were partly hidden. `css/styles.css` gives every focusable control inside `main` and `footer` `scroll-margin-top: 6rem` (96px), so anything within 96px of the top is scrolled clear. It is scoped to `main` and `footer` on purpose: the header's own buttons get no margin, otherwise focusing one would scroll the page. It affects only focus scrolling and `scrollIntoView` on those controls. Cards, the target of deep links and Cmd+K jumps, have no scroll margin, so those scroll positions are unchanged. If a new fixed or sticky element is added (or the header height changes), update the 6rem to match; fixed elements at the bottom of the screen (the consent and install banners, the back-to-top button) have no equivalent margin and were not tested.
+Rules: never white text on pink or teal; never pink or teal text on white; `--hair` (`#DEE2E6`) is decorative only; field and control boundaries use `--line` (`#6C757D`, 4.69:1 on white). Meaning is never carried by color alone, and categories have no colors of their own.
 
 ## Component shapes
 
-One corner radius for every control: **12px (`rounded-xl`)**. That covers the search input and sort select, the category pills, Shuffle, the four header buttons, related-term chips, the icon buttons (Word of the Day and term cards), the Submit modal's submit button, the empty-state buttons, every Study button, and the consent and install banner buttons. Surfaces keep their own radii: cards and the Word of the Day panel 16px (`rounded-2xl`), Pitch/Reality panes and form fields 12px.
+Three radius tokens: **10px** controls (buttons, inputs, selects, chips, pills, search fields), **16px** panels (Pitch and Reality panes, rows, dialogs, listbox, nav pill), **24px** feature cards (shelves, cards, Word of the Day, Study card). Exceptions: toasts, count badges, progress bar and back-to-top are fully round; tags and keyboard hints 6px; the search submit button inside its field 8px. This replaces the earlier 12px control radius. Cards and chips have 2px borders and a hard offset shadow on hover.
 
-Deliberately still fully rounded (`rounded-full`), because they are not controls or are true circles: the hero term-count badge, the small count badges inside the Saved button and the category pills, the pulsing dot, the progress bar and its fill, toasts, the empty-state icon circle, and the back-to-top button. If the hero badge or toasts should join the 12px language, change them together.
+## Target sizing
 
-**Native selects** (sort, Study deck, Submit category) use the `.select-chevron` class plus `pr-10`: the browser's own arrow is dropped and a 16px chevron is drawn 14px from the right edge, because the native arrow sat about 5px from the edge and crowded the old pill-shaped corner. The stroke is `#94A3B8` (`mist-400`), 6.9:1 on navy-900. The open dropdown list is still the browser's own.
+Below 1024px every interactive target is at least **44px**, apart from links inside a sentence. From 1024px, related-term chips (28px), category pills (34px), letter buttons (36px) and icon buttons (36px) tighten. Nothing is under 24px (WCAG 2.5.8).
 
-**Font trap.** `font-sans` in this project is Tailwind's default system stack, not the site's body font; the body font is `font-body` (Plus Jakarta Sans). Use `font-body` when a control sits inside a `font-mono` container.
+## Keyboard focus management
+
+Rules axe cannot check, so they are tested with real key presses.
+
+- **Pinned layers must not cover focus** (WCAG 2.4.11). Heights of the sticky header, docked lens bar and bottom banner are measured at runtime into `--head-h`, `--lens-h` and `--banner-h`. Page content (not the header) gets `scroll-margin-top` and `scroll-margin-bottom` from them, the body is padded by the banner height so the end of the page can scroll clear, and a focus guard in `app.js` nudges anything focused while already on screen but underneath.
+- **Do not put `scroll-padding-top` on `<html>`.** It was tried: Chromium then scrolled the page whenever a control in the sticky header took focus (810px to 0), and negative margins did not cancel it.
+- **Filters keep focus**: Browse pills and letters are updated in place, and a shorter result list does not move the scroll position. Removing a saved term moves focus to the neighbor or the empty state.
+- **Docked lens bar**: if it hides while holding focus, focus moves to the matching inline button.
+- **Route changes**: arriving from another page of the site focuses the page's `h1` (`tabindex="-1"`). A first visit or reload does not, so Tab still starts at the skip link.
+- **One `h1` per page.** The Study title is a `role="heading" aria-level="1"` element, not an `h1`.
+- Focus ring: 3px, offset 3px, purple on light and teal on dark. Inside `content-visibility` rows it is drawn inset, because those rows clip outside their box.
 
 ## Analytics
 
@@ -294,16 +332,16 @@ Google Analytics 4 (measurement ID `G-N4ED2WXE30`), consent-gated — nothing lo
   - `term_submitted` — `category` only. The free-text term name and definitions someone types into the submission form are never sent to analytics.
   - `term_view` — `term`, `category`, `source: 'deep_link'`. Fires when `#term=slug` resolves on load, i.e. when someone actually follows a shared link — the main signal for "did sharing work."
   - `study_started` / `study_session_completed` — no parameters at all. Aggregate counts of Study mode sessions only; nothing about which terms, categories or how many cards. See *Study mode* above.
-- **Not instrumented: the static `/term/<slug>/` pages themselves.** They redirect instantly, and a visitor who hasn't yet answered the consent question (the exact first-time-via-a-shared-link cohort this would most want to measure) can't be tracked pre-consent anyway — so a second GA snippet there would be fragile (may not finish loading before the redirect) for little gain over `term_view` above, which already captures every real visit since the redirect is unconditional. If per-page-load counts specifically are ever needed, host-level access logs (Netlify/Vercel analytics) are a more reliable source than trying to beacon out before an instant navigation.
+- **Term pages are instrumented like every other page** (consent-gated, so nothing is sent before Accept). `term_view` with `source: 'deep_link'` fires when a term page is reached from outside the site or through an old `#term=` link.
 
 ## Known gaps before public launch
 
-- **Tailwind CDN and full offline support don't fully coexist.** `cdn.tailwindcss.com` doesn't send CORS headers for `fetch()`/`cache.addAll()` (only plain `<script src>` loading works cross-origin without them), so the service worker can't precache it — trying to include it in the precache list made the *entire* install step fail silently (`cache.addAll` is all-or-nothing), which is worth knowing if this area gets touched again. Everything else (HTML, JS, data, fonts, Fuse, confetti) is cached and works offline after first visit; Tailwind's utility CSS itself needs network access, so styling degrades if the user is fully offline.
+- **Fuse.js and canvas-confetti** still come from public CDNs. They are precached, so offline works after the first visit.
 - **Category balance**: current breakdown is Behind the Ad 150, Doctor Speak 101, Money Talk 54, Legal Says 58, Ask Your Doctor 23. "Ask Your Doctor" (DTC/consumer culture) remains the smallest category by a wide margin — 6.0% of the dataset, now a hair under the 6.0% at the original 283-entry baseline (17/283 = 6.01% → 23/386 = 5.96%; it had drifted up to 6.2% and has since been diluted by the oncology and compliance additions), so the correction passes haven't changed the underlying imbalance in any meaningful way. Accurate to the source material, but worth a dedicated content pass if DTC/consumer-facing content is meant to be a bigger part of the product.
 - **Icons** are a placeholder monogram, not final brand artwork — swap `icons/icon-192.png` and `icons/icon-512.png` before shipping.
 - **Social preview image**: the homepage has a real branded 1200×630 image (`images/og-image.png`, added August 2026), but per-term OG/Twitter tags still reuse `icon-512.png` (square) as a stopgap — a square image gets cropped oddly in a wide `summary_large_image`-style card. Worth swapping the per-term pages to reuse `images/og-image.png` (or a per-term-branded variant) — update the image URL in `scripts/generate_term_pages.py` and regenerate.
 - **Text-to-speech** relies on the browser's built-in `speechSynthesis` — not universal (no support shows a toast instead of failing silently), and voice quality varies by OS/browser.
-- **Pagination**: not implemented. Not re-measured against this dual-pane layout's render cost yet — worth a quick check if the list ever feels sluggish, though 283 items previously measured well under a frame in the single-line list version.
+- **Pagination**: deliberately none. Browse rows are collapsed and use `content-visibility: auto`.
 
 ## Accessibility
 

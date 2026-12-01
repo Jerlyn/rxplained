@@ -1,0 +1,37 @@
+<div class="pagehead">
+  <div class="wrap">
+    <nav aria-label="Breadcrumb"><p class="crumb"><a href="../">Home</a> <span aria-hidden="true">/</span> <span>Browse</span></p></nav>
+    <h1 tabindex="-1">Browse terms</h1>
+    <p id="results-count-text" class="status-line" role="status" aria-live="polite"></p>
+    <div class="lens-row lens-row-start" data-lens-row><span class="mono-label" id="lens-label-page">Show me</span>{{lens_page}}</div>
+    <div class="filters">
+      <div class="filter-field">
+        <label for="main-search-input" class="sr-only">Filter this list</label>
+        <input type="search" id="main-search-input" class="field-input" placeholder="Filter by keyword, acronym, or jargon" autocomplete="off">
+        <button id="clear-search-btn" type="button" class="filter-clear hidden" aria-label="Clear filter">&times;</button>
+      </div>
+      <label for="sort-select" class="sr-only">Sort terms</label>
+      <select id="sort-select" class="field-input sort-select select-chevron">
+        <option value="az">Sort: A to Z</option>
+        <option value="za">Sort: Z to A</option>
+        <option value="random">Sort: Random</option>
+      </select>
+    </div>
+    <div id="category-chips-container" class="pills" role="group" aria-label="Filter by category">{{pills}}</div>
+    <div id="az-container" class="az" role="group" aria-label="Filter by first letter">{{letters}}</div>
+  </div>
+</div>
+<div class="wrap page-body">
+  <h2 class="sr-only">Terms</h2>
+  <ul id="terms-container" class="rows"></ul>
+  <div id="empty-state" class="empty hidden">
+    <div aria-hidden="true" style="font-size:1.75rem">💊</div>
+    <h2>No Prescriptions Found</h2>
+    <p id="empty-state-msg">We couldn't find any pharma terms matching your search criteria.</p>
+    <div class="actions">
+      <button id="reset-filters-btn" type="button" class="btn btn-primary">Reset All Filters</button>
+      <button id="empty-submit-btn" type="button" class="btn" data-open-submit>Propose This Term →</button>
+    </div>
+  </div>
+  <noscript><p>The term list needs JavaScript. Every term also has its own page, listed in the <a href="../sitemap.xml">sitemap</a>.</p></noscript>
+</div>

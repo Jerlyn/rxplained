@@ -1,8 +1,15 @@
 (function () {
   'use strict';
 
+  // Every page is generated from the same templates; these two attributes say where we are.
+  const BASE = document.documentElement.dataset.base || './';   // path back to the site root
+  const PAGE = document.documentElement.dataset.page || '';     // home | browse | saved | about | term | notfound
+
   const SAVED_KEY = 'rxplained:saved-terms';
   const STUDY_KEY = 'rxplained:study:v1';
+  const LENS_KEY = 'rx_lens';
+  const LENSES = ['pitch', 'both', 'reality'];
+  const RESULT_LIMIT = 8;
   const FORMSPREE_ENDPOINT = 'https://formspree.io/f/mvkpwkze';
   const GA_MEASUREMENT_ID = 'G-N4ED2WXE30';
   const CONSENT_KEY = 'rxplained:analytics-consent';
@@ -41,31 +48,48 @@
   ];
 
   const HEART_PATH = 'M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-1.293-6.364 4.5 4.5 0 00-6.364 0L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z';
-  const SHARE_PATH = 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z';
-  const SPEAK_PATH = 'M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z';
+
+  const MOBILE = window.matchMedia('(max-width: 640px)');
+  const SHORT = window.matchMedia('(max-height: 500px)');
+  const $ = (id) => document.getElementById(id);
 
   class RxPlainedApp {
-    constructor(terms) {
-      this.terms = terms;
+    // The shell (header, search field, lens, dialogs) works as soon as the page parses.
+    // Everything that needs the dictionary starts in setData(), once terms.json has loaded whole.
+    constructor() {
+      this.terms = null;
       this.savedSlugs = this.loadSaved();
-      this.currentCategory = 'all';
-      this.searchQuery = '';
-      this.sortOrder = 'az';
-      this.wotdIndex = this.dayOfYearIndex();
       this.cmdHighlightIndex = -1;
       this.cmdMatches = [];
       this.lastFocusedEl = null;
+      this.searchBoxes = [];
+      this.heroGone = false;
+      this.headHeight = 0;
+      this.browse = { category: 'all', query: '', letter: '', sort: 'az', expanded: new Set() };
 
       this.studyStorageOk = true;
-      this.studyState = this.loadStudy();
+      this.studyState = null;
       this.studyOpen = false;
       this.studyDeckKind = 'unknown';
       this.studyScrollY = 0;
+      this.studyOpener = null;
       this.studyPushed = false;        // true while our {rxStudy} history entry is the current one
       this.studyIgnorePops = 0;        // popstates caused by our own history.back() in closeStudy()
       this.studyForwardEntry = false;  // user went Back out of Study; Forward should bring it back
       this.study = this.emptyStudySession();
 
+      this.initDOM();
+      this.initEvents();
+      this.initLens();
+      this.initSearch();
+      this.initHeader();
+      this.initFocusGuard();
+      this.updateSavedBadge();
+      this.focusHeadingOnNavigation();
+    }
+
+    setData(terms) {
+      this.terms = terms;
       this.fuse = new Fuse(this.terms, {
         keys: [
           { name: 'term', weight: 0.6 },
@@ -77,14 +101,16 @@
         ignoreLocation: true,
       });
 
-      this.initDOM();
-      this.initEvents();
+      if (this.followHashLink()) return;   // leaving for the term page: nothing else to draw
+
+      this.studyState = this.loadStudy();
       this.initStudy();
-      this.renderWotd();
-      this.renderCategoryChips();
-      this.renderTerms();
-      this.updateSavedBadge();
-      this.checkDeepLink();
+      if (PAGE === 'home') this.initHome();
+      else if (PAGE === 'browse') this.initBrowse();
+      else if (PAGE === 'saved') this.initSaved();
+      else if (PAGE === 'term') this.initTermPage();
+      this.searchBoxes.forEach((box) => { if (document.activeElement === box.input && box.input.value) box.render(); });
+      window.addEventListener('hashchange', () => this.followHashLink());
     }
 
     // ---------- Utilities ----------
@@ -104,6 +130,14 @@
       const match = term.match(/^"([^"]+)"(.*)$/);
       if (!match) return this.escapeHtml(term);
       return `<em>${this.escapeHtml(match[1])}</em>${this.escapeHtml(match[2])}`;
+    }
+
+    termUrl(t) {
+      return `${BASE}term/${this.slugify(t.term)}/`;
+    }
+
+    findBySlug(slug) {
+      return this.terms.find((t) => this.slugify(t.term) === slug);
     }
 
     dayOfYearIndex() {
@@ -154,29 +188,54 @@
       }
       this.persistSaved();
       this.updateSavedBadge();
-      this.renderCategoryChips();
-      if (this.currentCategory === 'saved') {
-        this.renderTerms();
-      } else {
-        this.updateSaveButtonsUI(slug, nowSaved, t.term);
+      this.updateSaveButtonsUI(slug, nowSaved, t.term);
+      if (PAGE === 'browse') {
+        this.updatePills();
+        if (this.browse.category === 'saved') this.rerenderKeepingPlace(slug, '#terms-container > li', '.row-btn', () => this.renderBrowse());
+      } else if (PAGE === 'saved') {
+        this.rerenderKeepingPlace(slug, '#saved-grid > article', '.save-btn', () => this.renderSaved());
       }
-      if (this.wotdTerm() === t) this.updateWotdBookmarkState();
+    }
+
+    // Removing a term from a saved list takes its card (and the focused control) with it:
+    // hand focus to the neighbour, or to the empty state, instead of dropping it on <body>.
+    rerenderKeepingPlace(slug, itemSelector, controlSelector, render) {
+      const items = Array.from(document.querySelectorAll(itemSelector));
+      const at = items.findIndex((el) => el.dataset.slug === slug);
+      const hadFocus = at !== -1 && items[at].contains(document.activeElement);
+      render();
+      if (!hadFocus) return;
+      const left = document.querySelectorAll(itemSelector);
+      const next = left[Math.min(at, left.length - 1)];
+      const target = next ? next.querySelector(controlSelector)
+        : document.querySelector(PAGE === 'saved' ? '#saved-empty a' : '#reset-filters-btn');
+      if (target) target.focus();
     }
 
     updateSaveButtonsUI(slug, saved, termName) {
       document.querySelectorAll(`[data-save-slug="${CSS.escape(slug)}"]`).forEach((btn) => {
         btn.setAttribute('aria-pressed', String(saved));
-        btn.setAttribute('aria-label', `${saved ? 'Remove' : 'Save'} ${termName}`);
+        // Text buttons keep the constant name "Save" (aria-pressed carries the state);
+        // icon-only buttons name the action and the term.
+        if (!btn.hasAttribute('data-save-text') && btn.id !== 'wotd-bookmark-btn') {
+          btn.setAttribute('aria-label', `${saved ? 'Remove' : 'Save'} ${termName}`);
+        }
         const svg = btn.querySelector('svg');
-        svg.setAttribute('fill', saved ? 'currentColor' : 'none');
-        btn.classList.toggle('text-pink-500', saved);
-        btn.classList.toggle('border-pink-500/50', saved);
-        if (!this.prefersReducedMotion()) {
+        if (saved && !this.prefersReducedMotion()) {
           svg.classList.remove('animate-heart');
-          void svg.offsetWidth; // restart animation
+          void svg.getBoundingClientRect(); // restart animation
           svg.classList.add('animate-heart');
         }
       });
+    }
+
+    refreshSavedFromStorage() {
+      this.savedSlugs = this.loadSaved();
+      this.updateSavedBadge();
+      if (!this.terms) return;
+      document.querySelectorAll('[data-save-slug]').forEach((btn) => btn.setAttribute('aria-pressed', String(this.savedSlugs.has(btn.dataset.saveSlug))));
+      if (PAGE === 'browse') { this.updatePills(); if (this.browse.category === 'saved') this.renderBrowse(); }
+      if (PAGE === 'saved') this.renderSaved();
     }
 
     // ---------- Search ----------
@@ -221,159 +280,110 @@
     }
 
     getFilteredTerms() {
-      const trimmed = this.searchQuery.trim();
+      const { category, query, letter, sort } = this.browse;
+      const trimmed = query.trim();
       let list = trimmed ? this.searchTerms(trimmed) : this.terms.slice();
 
-      if (this.currentCategory === 'saved') {
-        list = list.filter((t) => this.isSaved(t));
-      } else if (this.currentCategory !== 'all') {
-        list = list.filter((t) => t.category === this.currentCategory);
-      }
+      if (category === 'saved') list = list.filter((t) => this.isSaved(t));
+      else if (category !== 'all') list = list.filter((t) => t.category === category);
+      if (letter) list = list.filter((t) => this.letterOf(t) === letter);
 
       // Relevance ordering wins while actively searching; the sort control only
       // governs browsing order once there's no query to rank against.
       if (!trimmed) {
-        if (this.sortOrder === 'az') list.sort((a, b) => a.term.localeCompare(b.term));
-        else if (this.sortOrder === 'za') list.sort((a, b) => b.term.localeCompare(a.term));
-        else if (this.sortOrder === 'random') list.sort(() => 0.5 - Math.random());
+        if (sort === 'az') list.sort((a, b) => a.term.localeCompare(b.term));
+        else if (sort === 'za') list.sort((a, b) => b.term.localeCompare(a.term));
+        else if (sort === 'random') list.sort(() => 0.5 - Math.random());
       }
-
       return list;
+    }
+
+    // First letter for the A to Z filter: leading quotes are ignored, digits group under "#".
+    letterOf(t) {
+      const first = (t.term.match(/[A-Za-z0-9]/) || ['#'])[0].toUpperCase();
+      return /[0-9]/.test(first) ? '#' : first;
     }
 
     // ---------- DOM refs ----------
     initDOM() {
       this.dom = {
-        termsContainer: document.getElementById('terms-container'),
-        mainInput: document.getElementById('main-search-input'),
-        clearSearchBtn: document.getElementById('clear-search-btn'),
-        sortSelect: document.getElementById('sort-select'),
-        chipsContainer: document.getElementById('category-chips-container'),
-        visibleCount: document.getElementById('visible-count'),
-        savedCount: document.getElementById('saved-count'),
-        emptyState: document.getElementById('empty-state'),
-        emptyStateMsg: document.getElementById('empty-state-msg'),
+        header: $('site-header'),
+        lensbar: $('lensbar'),
+        pageView: $('page-view'),
+        savedCount: $('saved-count'),
 
-        cmdModal: document.getElementById('cmd-k-modal'),
-        cmdInput: document.getElementById('cmd-k-input'),
-        cmdResults: document.getElementById('cmd-k-results'),
-        cmdBtn: document.getElementById('cmd-k-btn'),
+        cmdModal: $('cmd-k-modal'),
+        cmdInput: $('cmd-k-input'),
+        cmdResults: $('cmd-k-results'),
+        cmdBtn: $('cmd-k-btn'),
 
-        submitModal: document.getElementById('submit-modal'),
-        openSubmitBtns: [document.getElementById('open-submit'), document.getElementById('open-submit-footer'), document.getElementById('empty-submit-btn')],
-        closeSubmitBtn: document.getElementById('close-submit-modal'),
-        submitForm: document.getElementById('submit-form'),
+        submitModal: $('submit-modal'),
+        closeSubmitBtn: $('close-submit-modal'),
+        submitForm: $('submit-form'),
 
-        wotdTitle: document.getElementById('wotd-term-title'),
-        wotdCat: document.getElementById('wotd-cat-badge'),
-        wotdPlayful: document.getElementById('wotd-playful-text'),
-        wotdReal: document.getElementById('wotd-real-text'),
-        wotdSpeakBtn: document.getElementById('wotd-speak-btn'),
-        wotdBookmarkBtn: document.getElementById('wotd-bookmark-btn'),
-        wotdShuffleBtn: document.getElementById('random-wotd-btn'),
+        backToTop: $('back-to-top'),
+        toastContainer: $('toast-container'),
 
-        backToTop: document.getElementById('back-to-top'),
-        toastContainer: document.getElementById('toast-container'),
-
-        dictionaryView: document.getElementById('dictionary-view'),
-        studyView: document.getElementById('study-view'),
-        openStudyBtn: document.getElementById('open-study'),
-        logoHome: document.getElementById('logo-home'),
-        studyClose: document.getElementById('study-close'),
-        studyDeck: document.getElementById('study-deck'),
-        studyKnown: document.getElementById('study-known'),
-        studyLearning: document.getElementById('study-learning'),
-        studyProgress: document.getElementById('study-progress'),
-        studyProgressFill: document.getElementById('study-progress-fill'),
-        studyEmptyMsg: document.getElementById('study-empty-msg'),
-        studyLive: document.getElementById('study-live'),
-        studyCard: document.getElementById('study-card'),
-        studySwipeBadge: document.getElementById('study-swipe-badge'),
-        studyPosition: document.getElementById('study-position'),
-        studyCategory: document.getElementById('study-category'),
-        studyTerm: document.getElementById('study-term'),
-        studyFront: document.getElementById('study-front'),
-        studyReveal: document.getElementById('study-reveal'),
-        studyDefinition: document.getElementById('study-definition'),
-        studyPlayful: document.getElementById('study-playful'),
-        studyReal: document.getElementById('study-real'),
-        studyLearningBtn: document.getElementById('study-learning-btn'),
-        studyKnownBtn: document.getElementById('study-known-btn'),
-        studyUndo: document.getElementById('study-undo'),
-        studyEmpty: document.getElementById('study-empty'),
-        studyEmptyTitle: document.getElementById('study-empty-title'),
-        studyEmptyBack: document.getElementById('study-empty-back'),
-        studySummary: document.getElementById('study-summary'),
-        studySummaryTitle: document.getElementById('study-summary-title'),
-        studySumKnown: document.getElementById('study-sum-known'),
-        studySumLearning: document.getElementById('study-sum-learning'),
-        studyReviewLearning: document.getElementById('study-review-learning'),
-        studySummaryBack: document.getElementById('study-summary-back'),
-        studySummaryUndo: document.getElementById('study-summary-undo'),
-        studyNoteExtra: document.getElementById('study-note-extra'),
+        studyView: $('study-view'),
+        openStudyBtn: $('open-study'),
+        logoHome: $('logo-home'),
+        studyClose: $('study-close'),
+        studyDeck: $('study-deck'),
+        studyKnown: $('study-known'),
+        studyLearning: $('study-learning'),
+        studyProgress: $('study-progress'),
+        studyProgressFill: $('study-progress-fill'),
+        studyEmptyMsg: $('study-empty-msg'),
+        studyLive: $('study-live'),
+        studyCard: $('study-card'),
+        studySwipeBadge: $('study-swipe-badge'),
+        studyPosition: $('study-position'),
+        studyCategory: $('study-category'),
+        studyTerm: $('study-term'),
+        studyFront: $('study-front'),
+        studyReveal: $('study-reveal'),
+        studyDefinition: $('study-definition'),
+        studyPlayful: $('study-playful'),
+        studyReal: $('study-real'),
+        studyLearningBtn: $('study-learning-btn'),
+        studyKnownBtn: $('study-known-btn'),
+        studyUndo: $('study-undo'),
+        studyEmpty: $('study-empty'),
+        studyEmptyTitle: $('study-empty-title'),
+        studyEmptyBack: $('study-empty-back'),
+        studySummary: $('study-summary'),
+        studySummaryTitle: $('study-summary-title'),
+        studySumKnown: $('study-sum-known'),
+        studySumLearning: $('study-sum-learning'),
+        studyReviewLearning: $('study-review-learning'),
+        studySummaryBack: $('study-summary-back'),
+        studySummaryUndo: $('study-summary-undo'),
+        studyNoteExtra: $('study-note-extra'),
       };
     }
 
-    // ---------- Events ----------
+    modalOpen() {
+      return !this.dom.cmdModal.classList.contains('hidden') || !this.dom.submitModal.classList.contains('hidden');
+    }
+
+    // ---------- Global events ----------
     initEvents() {
-      // The pill row scrolls sideways. Browsers don't reliably scroll a partly hidden focused pill
-      // fully into view, which left its focus ring clipped; do it explicitly (scroll-px-2 on the
-      // container leaves room for the 4px ring).
-      this.dom.chipsContainer.addEventListener('focusin', (e) => {
-        const pill = e.target.closest('[data-cat-id]');
-        if (pill) pill.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      });
-      let debounceTimer;
-      let analyticsTimer;
-      this.dom.mainInput.addEventListener('input', (e) => {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          this.searchQuery = e.target.value;
-          this.dom.clearSearchBtn.classList.toggle('hidden', !this.searchQuery.trim());
-          this.renderTerms();
-        }, 120);
-
-        // Separate, longer debounce so a 'search' event fires once per pause in typing
-        // rather than once per keystroke pause — the 120ms render debounce above is too
-        // short for that and would flood analytics with partial queries.
-        clearTimeout(analyticsTimer);
-        const query = e.target.value.trim();
-        if (query) {
-          analyticsTimer = setTimeout(() => {
-            trackEvent('search', { search_term: query, results_count: this.searchTerms(query).length });
-          }, 700);
-        }
-      });
-
-      this.dom.clearSearchBtn.addEventListener('click', () => {
-        this.dom.mainInput.value = '';
-        this.searchQuery = '';
-        this.dom.clearSearchBtn.classList.add('hidden');
-        this.renderTerms();
-        this.dom.mainInput.focus();
-      });
-
-      this.dom.sortSelect.addEventListener('change', (e) => {
-        this.sortOrder = e.target.value;
-        this.renderTerms();
-      });
-
-      document.getElementById('saved-filter-badge').addEventListener('click', () => this.selectCategory('saved'));
-
       document.addEventListener('keydown', (e) => {
-        const isTypingElsewhere = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && document.activeElement !== this.dom.mainInput;
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
           e.preventDefault();
-          this.openCmdModal();
+          if (this.dom.submitModal.classList.contains('hidden')) this.openCmdModal();
         } else if (e.key === 'Escape') {
           if (!this.dom.cmdModal.classList.contains('hidden')) this.closeCmdModal();
           else if (!this.dom.submitModal.classList.contains('hidden')) this.closeSubmitModal();
           // Study mode is a full in-page view, not a dialog, so it's deliberately last in this
           // chain: a real modal open on top of it should eat Escape first.
           else if (this.studyOpen) this.closeStudy();
-        } else if (e.key === '/' && !isTypingElsewhere && this.dom.cmdModal.classList.contains('hidden') && this.dom.submitModal.classList.contains('hidden')) {
+        } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          const el = document.activeElement;
+          const typing = el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
+          if (typing || this.modalOpen()) return;
           e.preventDefault();
-          this.dom.mainInput.focus();
+          this.focusSearch();
         }
       });
 
@@ -383,28 +393,11 @@
       this.dom.cmdInput.addEventListener('input', (e) => this.renderCmdResults(e.target.value));
       this.dom.cmdInput.addEventListener('keydown', (e) => this.handleCmdKeydown(e));
 
-      this.dom.openSubmitBtns.forEach((btn) => btn && btn.addEventListener('click', () => this.openSubmitModal()));
+      document.querySelectorAll('[data-open-submit]').forEach((btn) => btn.addEventListener('click', () => this.openSubmitModal()));
       this.dom.closeSubmitBtn.addEventListener('click', () => this.closeSubmitModal());
       this.dom.submitModal.addEventListener('click', (e) => { if (e.target === this.dom.submitModal) this.closeSubmitModal(); });
       this.dom.submitModal.addEventListener('keydown', (e) => this.trapFocus(e, this.dom.submitModal));
       this.dom.submitForm.addEventListener('submit', (e) => { e.preventDefault(); this.handleFormSubmit(); });
-
-      this.dom.wotdShuffleBtn.addEventListener('click', () => {
-        this.wotdIndex = Math.floor(Math.random() * this.terms.length);
-        this.renderWotd();
-      });
-      this.dom.wotdSpeakBtn.addEventListener('click', () => {
-        const t = this.wotdTerm();
-        this.speakText(`${t.term}. Definition: ${t.real}`);
-      });
-      this.dom.wotdBookmarkBtn.addEventListener('click', () => this.toggleSave(this.wotdTerm()));
-
-      document.getElementById('reset-filters-btn').addEventListener('click', () => {
-        this.searchQuery = '';
-        this.dom.mainInput.value = '';
-        this.dom.clearSearchBtn.classList.add('hidden');
-        this.selectCategory('all');
-      });
 
       window.addEventListener('scroll', () => {
         if (this._scrollTicking) return;
@@ -413,41 +406,248 @@
           this.dom.backToTop.classList.toggle('hidden', window.scrollY < 400);
           this._scrollTicking = false;
         });
-      });
+      }, { passive: true });
       this.dom.backToTop.addEventListener('click', () => {
         window.scrollTo({ top: 0, behavior: this.prefersReducedMotion() ? 'auto' : 'smooth' });
       });
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === LENS_KEY) this.setLens(this.readLens());
+        if (e.key === SAVED_KEY) this.refreshSavedFromStorage();
+      });
+      // Back/forward cache restores an old snapshot: re-read what may have changed since.
+      window.addEventListener('pageshow', (e) => {
+        if (!e.persisted) return;
+        this.searchBoxes.forEach((box) => box.close());
+        this.setLens(this.readLens());
+        this.refreshSavedFromStorage();
+      });
     }
 
-    // ---------- Word of the Day ----------
+    // After following a link within the site, start screen-reader and keyboard users at the new
+    // page's heading. A first visit (or reload) is left alone so Tab still begins at the skip link.
+    focusHeadingOnNavigation() {
+      const nav = performance.getEntriesByType('navigation')[0];
+      if (!nav || nav.type !== 'navigate' || location.hash || new URLSearchParams(location.search).has('r')) return;
+      let internal = false;
+      try { internal = new URL(document.referrer).origin === location.origin; } catch (err) { /* no referrer */ }
+      const h1 = document.querySelector('#page-view h1');
+      if (internal && h1 && document.activeElement === document.body) h1.focus({ preventScroll: true });
+    }
+
+    // ---------- Old links: #term=slug ----------
+    // Deliberately isolated from searchTerms()/Fuse: a deep link must resolve to exactly one
+    // term or none, never an approximate/ranked match. Matches the term slug or an alias slug
+    // against the canonical terms array, then moves on to that term's own page.
+    followHashLink() {
+      const match = window.location.hash.match(/#term=(.+)/);
+      if (!match) return false;
+      const slug = match[1];
+      const found = this.terms.find(
+        (t) => this.slugify(t.term) === slug || (t.aliases || []).some((a) => this.slugify(a) === slug)
+      );
+      if (found) {
+        // ?r=1 marks an old-link arrival, and skips any stale cached copy of the pre-redesign
+        // stub page (which would bounce straight back here).
+        window.location.replace(`${this.termUrl(found)}?r=1`);
+        return true;
+      }
+      // Never fall through silently: an unmatched slug must produce a visible, honest
+      // "not found" signal.
+      trackEvent('term_view', { term: null, category: null, source: 'deep_link', slug, found: false });
+      this.showToast("Couldn't find that term — it may have been renamed. Try searching for it instead.", true);
+      return false;
+    }
+
+    // ---------- Lens: The Pitch | Both | The Reality ----------
+    readLens() {
+      try {
+        const v = localStorage.getItem(LENS_KEY);
+        return LENSES.includes(v) ? v : 'both';
+      } catch (err) {
+        return 'both';
+      }
+    }
+
+    // Purely a body attribute: CSS decides what shows, so nothing re-renders and focus stays put.
+    setLens(value, { persist = false, animate = false } = {}) {
+      const lens = LENSES.includes(value) ? value : 'both';
+      const changed = document.body.dataset.lens !== lens;
+      document.body.dataset.lens = lens;
+      document.querySelectorAll('[data-lens-btn]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lensBtn === lens)));
+      if (persist) {
+        try { localStorage.setItem(LENS_KEY, lens); } catch (err) { /* the choice just won't be remembered */ }
+      }
+      if (animate && changed && !this.prefersReducedMotion()) {
+        clearTimeout(this._swapTimer);
+        document.body.classList.remove('lens-swap');
+        void document.body.offsetWidth;
+        document.body.classList.add('lens-swap');
+        this._swapTimer = setTimeout(() => document.body.classList.remove('lens-swap'), 500);
+      }
+    }
+
+    initLens() {
+      this.setLens(this.readLens());
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-lens-btn]');
+        if (btn) this.setLens(btn.dataset.lensBtn, { persist: true, animate: true });
+      });
+    }
+
+    // ---------- Header, compact search, docked lens bar ----------
+    initHeader() {
+      const form = $('header-search-form');
+      const row = this.dom.header.querySelector('.header-row');
+      // Keep DOM (and so Tab) order equal to visual order: the search is its own second row on phones.
+      const place = () => {
+        const focused = document.activeElement;
+        if (MOBILE.matches) row.appendChild(form);
+        else row.insertBefore(form, row.querySelector('.primary-nav'));
+        if (focused && form.contains(focused)) focused.focus({ preventScroll: true });
+        this.measure();
+      };
+      MOBILE.addEventListener('change', place);
+      SHORT.addEventListener('change', () => { this.setDock(false); this.measure(); this.bindLensObserver(); });
+      place();
+
+      const sizes = new ResizeObserver(() => this.measure());
+      [this.dom.header, form, this.dom.lensbar, $('consent-banner'), $('install-banner')].forEach((el) => sizes.observe(el));
+
+      const hero = document.querySelector('.search-hero .search-field');
+      if (hero) {
+        new IntersectionObserver(([entry]) => {
+          this.heroGone = !entry.isIntersecting && entry.boundingClientRect.top < 72;
+          this.setCompactSearch(this.heroGone);
+        }, { rootMargin: '-72px 0px 0px 0px' }).observe(hero);
+        form.addEventListener('focusout', (e) => {
+          if (!form.contains(e.relatedTarget) && !this.heroGone) this.setCompactSearch(false, true);
+        });
+      }
+      this.bindLensObserver();
+    }
+
+    // Publishes the height of everything pinned over the page, for CSS (scroll padding, bar
+    // positions) and for the focus guard.
+    measure() {
+      const root = document.documentElement.style;
+      const sticky = getComputedStyle(this.dom.header).position === 'sticky';
+      let head = sticky ? this.dom.header.offsetHeight : 0;
+      if (sticky && PAGE === 'home' && MOBILE.matches && document.body.classList.contains('search-compact')) {
+        head += $('header-search-form').offsetHeight;
+      }
+      const lens = this.dom.lensbar.hidden ? 0 : this.dom.lensbar.offsetHeight;
+      const banner = Math.max($('consent-banner').offsetHeight, $('install-banner').offsetHeight);
+      root.setProperty('--head-h', `${head}px`);
+      root.setProperty('--lens-h', `${lens}px`);
+      root.setProperty('--banner-h', `${banner}px`);
+      const changed = head !== this.headHeight;
+      this.headHeight = head;
+      this.lensHeight = lens;
+      this.bannerHeight = banner;
+      if (changed && this.lensObserver) this.bindLensObserver();
+    }
+
+    setCompactSearch(on, force = false) {
+      const form = $('header-search-form');
+      if (!on && !force && form.contains(document.activeElement)) return;  // never hide a focused field
+      document.body.classList.toggle('search-compact', on);
+      if (!on && PAGE === 'home') this.searchBoxes.find((b) => b.form === form).close();
+      this.measure();
+    }
+
+    bindLensObserver() {
+      if (this.lensObserver) this.lensObserver.disconnect();
+      this.lensObserver = null;
+      const row = document.querySelector('#page-view [data-lens-row]');
+      if (!row) return;
+      const top = Math.round(this.headHeight);
+      this.lensObserver = new IntersectionObserver(([entry]) => {
+        this.setDock(!entry.isIntersecting && entry.boundingClientRect.top <= top);
+      }, { rootMargin: `-${top}px 0px 0px 0px` });
+      this.lensObserver.observe(row);
+    }
+
+    setDock(show) {
+      const bar = this.dom.lensbar;
+      const on = show && !this.studyOpen && !SHORT.matches;
+      if (bar.hidden === !on) return;
+      if (!on && bar.contains(document.activeElement)) {
+        const choice = document.activeElement.dataset.lensBtn;
+        const inline = document.querySelector(`#page-view [data-lens-row] [data-lens-btn="${choice}"]`);
+        if (inline) inline.focus({ preventScroll: true });
+      }
+      bar.hidden = !on;
+      this.measure();
+    }
+
+    // WCAG 2.4.11: browsers don't scroll a control that is already inside the viewport but sitting
+    // under a sticky header, docked bar or bottom banner. Nudge the page so it is clear of all three.
+    initFocusGuard() {
+      document.addEventListener('focusin', (e) => {
+        const el = e.target;
+        if (!(el instanceof Element) || !el.closest('#main-content, .site-footer')) return;
+        requestAnimationFrame(() => requestAnimationFrame(() => this.unobscure(el)));
+        setTimeout(() => this.unobscure(el), 160);
+      });
+    }
+
+    unobscure(el) {
+      if (document.activeElement !== el || !el.matches(':focus-visible') || el.matches('h1, main')) return;
+      const box = (el.matches('a.stretch') ? el.closest('.card') : el).getBoundingClientRect();
+      const top = this.headHeight + this.lensHeight + 8;
+      const bottom = window.innerHeight - this.bannerHeight - 8;
+      if (box.top < top) window.scrollBy(0, box.top - top);
+      else if (box.bottom > bottom) window.scrollBy(0, Math.min(box.bottom - bottom, box.top - top));
+    }
+
+    // ---------- Search fields (ARIA combobox with a listbox popup) ----------
+    initSearch() {
+      this.searchBoxes = Array.from(document.querySelectorAll('[data-search]'), (form) => new SearchBox(this, form));
+      document.addEventListener('pointerdown', (e) => {
+        this.searchBoxes.forEach((box) => { if (!box.form.contains(e.target)) box.close(); });
+      });
+    }
+
+    // "/" goes to whichever search field is on screen: the hero one if visible, otherwise the header.
+    focusSearch() {
+      const hero = $('hero-search');
+      const sticky = getComputedStyle(this.dom.header).position === 'sticky';
+      if (hero && !this.studyOpen && (!this.heroGone || !sticky)) { hero.focus(); return; }
+      if (PAGE === 'home') this.setCompactSearch(true);
+      $('header-search').focus();
+    }
+
+    // ---------- Home: Word of the Day ----------
+    initHome() {
+      this.wotdIndex = this.dayOfYearIndex();
+      this.renderWotd();
+      $('random-wotd-btn').addEventListener('click', () => {
+        this.wotdIndex = Math.floor(Math.random() * this.terms.length);
+        this.renderWotd();
+      });
+      $('wotd-speak-btn').addEventListener('click', () => {
+        const t = this.wotdTerm();
+        this.speakText(`${t.term}. Definition: ${t.real}`);
+      });
+      $('wotd-bookmark-btn').addEventListener('click', () => this.toggleSave(this.wotdTerm()));
+    }
+
     wotdTerm() { return this.terms[this.wotdIndex]; }
 
     renderWotd() {
       const t = this.wotdTerm();
       if (!t) return;
-      this.dom.wotdTitle.innerHTML = this.formatTermHTML(t.term);
-      this.dom.wotdCat.textContent = t.category;
-      this.dom.wotdPlayful.textContent = t.playful;
-      this.dom.wotdReal.textContent = t.real;
-      this.updateWotdBookmarkState();
-
-      const relatedEl = document.getElementById('wotd-related');
-      relatedEl.innerHTML = this.renderRelatedTerms(t);
-      relatedEl.querySelectorAll('[data-related-slug]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-          const related = this.terms.find((x) => this.slugify(x.term) === chip.dataset.relatedSlug);
-          if (related) this.jumpToTerm(related);
-        });
-      });
-    }
-
-    updateWotdBookmarkState() {
-      const saved = this.isSaved(this.wotdTerm());
-      const svg = this.dom.wotdBookmarkBtn.querySelector('svg');
-      svg.setAttribute('fill', saved ? 'currentColor' : 'none');
-      this.dom.wotdBookmarkBtn.setAttribute('aria-pressed', String(saved));
-      this.dom.wotdBookmarkBtn.classList.toggle('text-pink-500', saved);
-      this.dom.wotdBookmarkBtn.classList.toggle('border-pink-500/50', saved);
+      const title = $('wotd-term-title');
+      title.innerHTML = this.formatTermHTML(t.term);
+      title.href = this.termUrl(t);
+      $('wotd-cat-badge').textContent = t.category;
+      $('wotd-playful-text').textContent = t.playful;
+      $('wotd-real-text').textContent = t.real;
+      const bookmark = $('wotd-bookmark-btn');
+      bookmark.dataset.saveSlug = this.slugify(t.term);
+      bookmark.setAttribute('aria-pressed', String(this.isSaved(t)));
+      $('wotd-related').innerHTML = this.renderRelatedTerms(t);
     }
 
     speakText(text) {
@@ -461,225 +661,296 @@
       this.showToast('🔊 Playing audio definition');
     }
 
-    // ---------- Category chips ----------
-    renderCategoryChips() {
-      this.dom.chipsContainer.innerHTML = CATEGORIES.map((cat) => {
-        const count = cat.id === 'all' ? this.terms.length
-          : cat.id === 'saved' ? this.savedSlugs.size
-          : this.terms.filter((t) => t.category === cat.id).length;
-        const isActive = this.currentCategory === cat.id;
-        return `
-          <button type="button" data-cat-id="${this.escapeHtml(cat.id)}" aria-pressed="${isActive}"
-            class="flex items-center gap-2 px-4 py-2 min-h-[44px] lg:min-h-8 lg:px-3 lg:py-1.5 rounded-xl font-semibold text-xs whitespace-nowrap transition-all border ${
-              isActive
-                ? 'bg-teal-400 text-navy-950 border-teal-400 shadow-md shadow-teal-400/20'
-                : 'bg-navy-900/80 text-slate-300 border-slate-700/60 hover:border-teal-400/50 hover:text-white'
-            }">
-            <span aria-hidden="true">${cat.icon}</span>
-            <span>${this.escapeHtml(cat.label)}</span>
-            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono ${isActive ? 'bg-navy-950/30 text-navy-950 font-bold' : 'bg-navy-950 text-slate-400'}">${count}</span>
-          </button>`;
-      }).join('');
+    // ---------- Browse ----------
+    initBrowse() {
+      const params = new URLSearchParams(location.search);
+      const cat = params.get('cat');
+      const letter = (params.get('l') || '').toUpperCase();
+      this.browse.category = CATEGORIES.some((c) => c.id === cat) ? cat : 'all';
+      this.browse.query = params.get('q') || '';
+      this.browse.letter = /^[A-Z#]$/.test(letter) ? letter : '';
 
-      this.dom.chipsContainer.querySelectorAll('[data-cat-id]').forEach((btn) => {
-        btn.addEventListener('click', () => this.selectCategory(btn.dataset.catId));
+      this.dom.termsContainer = $('terms-container');
+      this.dom.mainInput = $('main-search-input');
+      this.dom.clearSearchBtn = $('clear-search-btn');
+      this.dom.mainInput.value = this.browse.query;
+
+      // Pills and letters come with the page and are only updated, never replaced, so using one
+      // never moves focus.
+      $('category-chips-container').addEventListener('click', (e) => {
+        const pill = e.target.closest('[data-cat-id]');
+        if (pill) this.selectCategory(pill.dataset.catId);
       });
+      $('az-container').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-letter]');
+        if (!btn) return;
+        this.browse.letter = this.browse.letter === btn.dataset.letter ? '' : btn.dataset.letter;
+        this.renderBrowse({ keepScroll: true });
+      });
+
+      let debounce;
+      let analytics;
+      this.dom.mainInput.addEventListener('input', (e) => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => { this.browse.query = e.target.value; this.renderBrowse(); }, 120);
+        // Longer debounce: one 'search' event per pause in typing, not per keystroke.
+        clearTimeout(analytics);
+        const query = e.target.value.trim();
+        if (query) analytics = setTimeout(() => trackEvent('search', { search_term: query, results_count: this.searchTerms(query).length }), 700);
+      });
+      this.dom.clearSearchBtn.addEventListener('click', () => {
+        this.dom.mainInput.value = '';
+        this.browse.query = '';
+        this.renderBrowse({ keepScroll: true });
+        this.dom.mainInput.focus();
+      });
+      $('sort-select').addEventListener('change', (e) => {
+        this.browse.sort = e.target.value;
+        this.renderBrowse({ keepScroll: true });
+      });
+      $('reset-filters-btn').addEventListener('click', () => {
+        this.resetBrowseFilters();
+        this.renderBrowse();
+        this.dom.mainInput.focus();
+      });
+      this.dom.termsContainer.addEventListener('click', (e) => this.onRowClick(e));
+      this.renderBrowse();
+    }
+
+    resetBrowseFilters() {
+      Object.assign(this.browse, { category: 'all', query: '', letter: '' });
+      this.dom.mainInput.value = '';
     }
 
     selectCategory(catId) {
-      // Re-rendering the pill row destroys the button that was just activated, which dropped
-      // keyboard focus to <body>. If focus was inside the row, hand it to the re-rendered pill
-      // for the same category so Tab / Shift+Tab continue from where the user was.
-      const hadFocus = this.dom.chipsContainer.contains(document.activeElement);
-      this.currentCategory = catId;
-      this.renderCategoryChips();
-      this.renderTerms();
-      if (hadFocus) {
-        const pill = Array.from(this.dom.chipsContainer.querySelectorAll('[data-cat-id]')).find((b) => b.dataset.catId === catId);
-        if (pill) pill.focus({ preventScroll: true });
-      }
+      this.browse.category = catId;
+      this.renderBrowse({ keepScroll: true });
     }
 
-    // ---------- Term list ----------
-    renderTerms() {
+    updatePills() {
+      document.querySelectorAll('#category-chips-container [data-cat-id]').forEach((btn) => {
+        const id = btn.dataset.catId;
+        const count = id === 'all' ? this.terms.length
+          : id === 'saved' ? this.terms.filter((t) => this.isSaved(t)).length
+          : this.terms.filter((t) => t.category === id).length;
+        btn.querySelector('.pill-count').textContent = count;
+        btn.setAttribute('aria-pressed', String(this.browse.category === id));
+      });
+    }
+
+    // The status region is cleared first and filled a moment later, so screen readers announce it.
+    announceCount(message) {
+      const el = $('results-count-text');
+      el.textContent = '';
+      clearTimeout(this._countTimer);
+      this._countTimer = setTimeout(() => { el.textContent = message; }, 60);
+    }
+
+    renderBrowse({ keepScroll = false } = {}) {
+      const { category, query, letter, expanded } = this.browse;
+      const trimmed = query.trim();
       const list = this.getFilteredTerms();
-      this.dom.visibleCount.textContent = list.length;
+      const body = document.querySelector('.page-body');
+      const y = window.scrollY;
+      body.style.minHeight = '';
 
-      if (list.length === 0) {
-        this.dom.termsContainer.innerHTML = '';
-        this.dom.emptyState.classList.remove('hidden');
-        const trimmed = this.searchQuery.trim();
-        if (trimmed && this.currentCategory !== 'all') {
-          const catLabel = this.currentCategory === 'saved' ? 'Saved' : this.currentCategory;
-          this.dom.emptyStateMsg.innerHTML = `No matches in <strong class="text-white">${this.escapeHtml(catLabel)}</strong> for "${this.escapeHtml(trimmed)}." <button type="button" id="empty-clear-cat-btn" class="block mx-auto mt-3 text-teal-400 hover:underline font-semibold min-h-[44px]">See results in all categories →</button>`;
-          const clearBtn = document.getElementById('empty-clear-cat-btn');
-          if (clearBtn) clearBtn.addEventListener('click', () => this.selectCategory('all'));
-        } else if (this.currentCategory === 'saved' && !trimmed) {
-          this.dom.emptyStateMsg.textContent = 'No saved terms yet. Tap the heart on any word to add it here.';
-        } else {
-          this.dom.emptyStateMsg.textContent = `We couldn't find any pharma terms matching "${trimmed || catLabelFor(this.currentCategory)}".`;
-        }
-        return;
+      this.updatePills();
+      document.querySelectorAll('#az-container [data-letter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.letter === letter)));
+      this.dom.clearSearchBtn.classList.toggle('hidden', !trimmed);
+
+      let message = `Showing ${list.length} matching ${list.length === 1 ? 'term' : 'terms'}`;
+      if (category !== 'all') message += ` in ${catLabelFor(category)}`;
+      if (letter) message += letter === '#' ? ' starting with a number' : ` starting with ${letter}`;
+      if (trimmed) message += ` for “${trimmed}”`;
+      this.announceCount(`${message}.`);
+
+      this.dom.termsContainer.innerHTML = list.map((t) => this.renderRow(t)).join('');
+      this.dom.termsContainer.querySelectorAll(':scope > li').forEach((li) => { if (expanded.has(li.dataset.slug)) this.setRowOpen(li, true); });
+      this.renderEmptyState(list.length === 0);
+
+      // A shorter result list must not yank the page upward from under the control just used.
+      if (keepScroll && y > 0) {
+        body.style.minHeight = `${Math.max(0, y + window.innerHeight - (body.getBoundingClientRect().top + window.scrollY))}px`;
+        window.scrollTo(0, y);
       }
-
-      this.dom.emptyState.classList.add('hidden');
-      this.dom.termsContainer.innerHTML = list.map((t) => this.renderTermCard(t)).join('');
-      this.wireTermCardEvents();
+      this.syncBrowseUrl();
     }
 
-    renderTermCard(t) {
-      const isSaved = this.isSaved(t);
+    syncBrowseUrl() {
+      const { category, query, letter } = this.browse;
+      const params = new URLSearchParams();
+      if (query.trim()) params.set('q', query.trim());
+      if (category !== 'all' && category !== 'saved') params.set('cat', category);
+      if (letter) params.set('l', letter);
+      const search = params.toString();
+      // history.state is passed through: Study mode keeps its marker there.
+      history.replaceState(history.state, '', `${location.pathname}${search ? `?${search}` : ''}${location.hash}`);
+    }
+
+    renderEmptyState(isEmpty) {
+      const box = $('empty-state');
+      box.classList.toggle('hidden', !isEmpty);
+      if (!isEmpty) return;
+      const { category, query, letter } = this.browse;
+      const trimmed = query.trim();
+      const msg = $('empty-state-msg');
+      if (trimmed && category !== 'all') {
+        msg.innerHTML = `No matches in <strong>${this.escapeHtml(catLabelFor(category))}</strong> for "${this.escapeHtml(trimmed)}." <button type="button" id="empty-clear-cat-btn" class="link-btn">See results in all categories →</button>`;
+        $('empty-clear-cat-btn').addEventListener('click', () => {
+          this.selectCategory('all');
+          this.dom.mainInput.focus();
+        });
+      } else if (category === 'saved' && !trimmed) {
+        msg.textContent = 'No saved terms yet. Tap the heart on any word to add it here.';
+      } else if (trimmed) {
+        msg.textContent = `We couldn't find any pharma terms matching "${trimmed}".`;
+      } else {
+        msg.textContent = `No ${catLabelFor(category)} terms start with ${letter}.`;
+      }
+    }
+
+    renderRow(t) {
+      const slug = this.slugify(t.term);
+      return `<li class="row" id="term-${slug}" data-slug="${slug}"><h3><button type="button" class="row-btn" aria-expanded="false" aria-controls="body-${slug}"><span><span class="row-name">${this.formatTermHTML(t.term)}</span><span class="row-cat">${this.escapeHtml(t.category)}</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></h3><div class="row-body" id="body-${slug}" hidden></div></li>`;
+    }
+
+    // Built on first expand only, so ~400 rows stay light.
+    renderRowBody(t) {
       const slug = this.slugify(t.term);
       return `
-        <article id="term-${slug}" data-slug="${slug}" class="glass-panel rounded-2xl p-5 sm:p-6 transition-all hover:border-teal-400/50">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-            <div>
-              <span class="text-xs font-mono font-semibold uppercase px-2.5 py-0.5 rounded-md bg-teal-400/10 text-teal-300 border border-teal-400/20">${this.escapeHtml(t.category)}</span>
-              <h3 class="text-xl sm:text-2xl font-display font-bold text-white mt-1.5">${this.formatTermHTML(t.term)}</h3>
-            </div>
-            <div class="flex items-center gap-2">
-              <button type="button" data-action="speak" class="flex items-center justify-center p-2 min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 lg:w-8 lg:h-8 lg:p-0 rounded-xl bg-navy-900 border border-slate-700 text-slate-400 hover:text-teal-300 hover:border-teal-400 transition-all" aria-label="Listen to ${this.escapeHtml(t.term)}">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${SPEAK_PATH}"/></svg>
-              </button>
-              <button type="button" data-action="share" class="flex items-center justify-center p-2 min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 lg:w-8 lg:h-8 lg:p-0 rounded-xl bg-navy-900 border border-slate-700 text-slate-400 hover:text-teal-300 hover:border-teal-400 transition-all" aria-label="Copy link to ${this.escapeHtml(t.term)}">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${SHARE_PATH}"/></svg>
-              </button>
-              <button type="button" data-action="save" data-save-slug="${slug}" aria-pressed="${isSaved}" aria-label="${isSaved ? 'Remove' : 'Save'} ${this.escapeHtml(t.term)}" class="flex items-center justify-center p-2 min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 lg:w-8 lg:h-8 lg:p-0 rounded-xl bg-navy-900 border border-slate-700 ${isSaved ? 'text-pink-500 border-pink-500/50' : 'text-slate-400'} hover:text-pink-400 transition-all">
-                <svg class="w-4 h-4" fill="${isSaved ? 'currentColor' : 'none'}" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${HEART_PATH}"/></svg>
-              </button>
-            </div>
-          </div>
+        <div class="pair">
+          <div class="pane pane-pitch"><h4 class="pane-label"><span aria-hidden="true">🎭</span> The Pitch (Playful)</h4><p>${this.escapeHtml(t.playful)}</p></div>
+          <div class="pane pane-real"><h4 class="pane-label"><span aria-hidden="true">📋</span> The Reality (Official)</h4><p>${this.escapeHtml(t.real)}</p></div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn save-btn" data-action="save" data-save-slug="${slug}" data-save-text aria-pressed="${this.isSaved(t)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${HEART_PATH}"/></svg><span>Save</span></button>
+          <button type="button" class="btn" data-action="speak" aria-label="Listen to ${this.escapeHtml(t.term)}">Listen</button>
+          <button type="button" class="btn" data-action="share" aria-label="Copy Dose Link for ${this.escapeHtml(t.term)}">Copy Dose Link</button>
+          <a class="btn" href="${this.termUrl(t)}">Open full page</a>
+        </div>
+        ${this.renderRelatedTerms(t)}`;
+    }
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="p-4 rounded-xl bg-navy-950/60 border border-purple-400/20 space-y-1.5">
-              <span class="text-xs font-mono font-bold text-pink-400 uppercase tracking-wider block">🎭 The Pitch (Playful)</span>
-              <p class="text-slate-200 text-sm leading-relaxed">${this.escapeHtml(t.playful)}</p>
-            </div>
-            <div class="p-4 rounded-xl bg-navy-950/60 border border-teal-400/20 space-y-1.5">
-              <span class="text-xs font-mono font-bold text-teal-300 uppercase tracking-wider block">📋 The Reality (Official)</span>
-              <p class="text-slate-300 text-sm leading-relaxed">${this.escapeHtml(t.real)}</p>
-            </div>
-          </div>
+    setRowOpen(li, open) {
+      const body = li.querySelector('.row-body');
+      if (open && !body.firstElementChild) {
+        const t = this.findBySlug(li.dataset.slug);
+        if (!t) return;
+        body.innerHTML = this.renderRowBody(t);
+      }
+      body.hidden = !open;
+      li.classList.toggle('is-open', open);
+      li.querySelector('.row-btn').setAttribute('aria-expanded', String(open));
+      if (open) this.browse.expanded.add(li.dataset.slug);
+      else this.browse.expanded.delete(li.dataset.slug);
+    }
 
-          ${this.renderRelatedTerms(t)}
-        </article>`;
+    onRowClick(e) {
+      const li = e.target.closest('li[data-slug]');
+      if (!li) return;
+      if (e.target.closest('.row-btn')) {
+        this.setRowOpen(li, !li.classList.contains('is-open'));
+        return;
+      }
+      const chip = e.target.closest('[data-related-slug]');
+      if (chip && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0)) {
+        const related = this.findBySlug(chip.dataset.relatedSlug);
+        if (related) { e.preventDefault(); this.jumpToRow(related); }
+        return;
+      }
+      const action = e.target.closest('[data-action]');
+      if (!action) return;
+      const t = this.findBySlug(li.dataset.slug);
+      if (action.dataset.action === 'speak') this.speakText(`${t.term}. ${t.real}`);
+      else if (action.dataset.action === 'share') this.shareTerm(t);
+      else if (action.dataset.action === 'save') this.toggleSave(t);
+    }
+
+    // Clears filters so the row is guaranteed present, opens it, focuses it, scrolls to it and
+    // pulses it. Used by Cmd+K and related-term chips while on Browse.
+    jumpToRow(t) {
+      this.resetBrowseFilters();
+      const slug = this.slugify(t.term);
+      this.browse.expanded.add(slug);
+      this.renderBrowse();
+      const li = $(`term-${slug}`);
+      if (!li) return;
+      li.querySelector('.row-btn').focus({ preventScroll: true });
+      const settled = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+      settled.then(() => requestAnimationFrame(() => {
+        const go = () => li.scrollIntoView({ block: 'start' });
+        go();
+        li.classList.add('deep-link-highlight');
+        setTimeout(() => li.classList.remove('deep-link-highlight'), 1700);
+        // Off-screen rows have estimated heights until painted; settle once more.
+        setTimeout(go, 120);
+      }));
     }
 
     renderRelatedTerms(t) {
       const related = this.getRelatedTerms(t);
       if (related.length === 0) return '';
-      const chips = related.map((r) => `
-        <button type="button" data-related-slug="${this.slugify(r.term)}"
-          class="font-body inline-flex items-center min-h-[44px] lg:min-h-7 px-3.5 py-2 lg:py-1 rounded-xl bg-navy-900/60 border border-slate-700/60 text-slate-300 text-xs text-center hover:border-teal-400/50 hover:text-teal-300 transition-all">
-          ${this.formatTermHTML(r.term)}
-        </button>`).join('');
-      return `
-        <div class="mt-4 flex flex-wrap items-center gap-2">
-          <span class="text-slate-400 font-mono text-[11px] uppercase tracking-wider">More from ${this.escapeHtml(t.category)}:</span>
-          ${chips}
-        </div>`;
+      const chips = related.map((r) => `<a class="related-chip" data-related-slug="${this.slugify(r.term)}" href="${this.termUrl(r)}">${this.formatTermHTML(r.term)}</a>`).join('');
+      return `<div class="related"><span class="related-label">More from ${this.escapeHtml(t.category)}:</span>${chips}</div>`;
     }
 
-    wireTermCardEvents() {
-      this.dom.termsContainer.querySelectorAll('article[data-slug]').forEach((card) => {
-        const slug = card.dataset.slug;
-        const t = this.terms.find((x) => this.slugify(x.term) === slug);
-        if (!t) return;
-        card.querySelector('[data-action="speak"]').addEventListener('click', () => this.speakText(`${t.term}. ${t.real}`));
-        card.querySelector('[data-action="share"]').addEventListener('click', () => this.shareTerm(t));
-        card.querySelector('[data-action="save"]').addEventListener('click', () => this.toggleSave(t));
-        card.querySelectorAll('[data-related-slug]').forEach((chip) => {
-          chip.addEventListener('click', () => {
-            const related = this.terms.find((x) => this.slugify(x.term) === chip.dataset.relatedSlug);
-            if (related) this.jumpToTerm(related);
-          });
-        });
+    // ---------- Saved ----------
+    initSaved() {
+      $('saved-grid').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-save-slug]');
+        if (btn) this.toggleSave(this.findBySlug(btn.dataset.saveSlug));
       });
+      $('study-saved-btn').addEventListener('click', (e) => {
+        this.studyDeckKind = 'saved';
+        this.openStudy({ opener: e.currentTarget });
+      });
+      this.renderSaved();
     }
 
-    // ---------- Share / deep link ----------
+    renderSaved() {
+      const list = this.terms.filter((t) => this.isSaved(t)).sort((a, b) => a.term.localeCompare(b.term));
+      const trim = (s) => (s.length > 150 ? `${s.slice(0, 149).replace(/\s+\S*$/, '')}…` : s);
+      $('saved-grid').innerHTML = list.map((t) => {
+        const slug = this.slugify(t.term);
+        return `<article class="card" data-slug="${slug}"><div class="card-top"><span class="tag">${this.escapeHtml(t.category)}</span><button type="button" class="icon-btn save-btn raised" data-save-slug="${slug}" aria-pressed="true" aria-label="Remove ${this.escapeHtml(t.term)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${HEART_PATH}"/></svg></button></div><h3><a class="stretch" href="${this.termUrl(t)}">${this.formatTermHTML(t.term)}</a></h3><p><span class="s-p">${this.escapeHtml(trim(t.playful))}</span><span class="s-r">${this.escapeHtml(trim(t.real))}</span></p></article>`;
+      }).join('');
+      $('saved-empty').classList.toggle('hidden', list.length > 0);
+      $('saved-actions').classList.toggle('hidden', list.length === 0);
+      const status = $('saved-status');
+      status.textContent = '';
+      clearTimeout(this._savedTimer);
+      this._savedTimer = setTimeout(() => { status.textContent = `${list.length} saved ${list.length === 1 ? 'term' : 'terms'}.`; }, 60);
+    }
+
+    // ---------- Term page (content is already in the HTML) ----------
+    initTermPage() {
+      const body = document.querySelector('[data-term-slug]');
+      const t = body && this.findBySlug(body.dataset.termSlug);
+      if (!t) return;
+      const save = body.querySelector('[data-save-slug]');
+      save.setAttribute('aria-pressed', String(this.isSaved(t)));
+      save.addEventListener('click', () => this.toggleSave(t));
+      body.querySelector('[data-action="speak"]').addEventListener('click', () => this.speakText(`${t.term}. ${t.real}`));
+      body.querySelector('[data-action="share"]').addEventListener('click', () => this.shareTerm(t));
+
+      // Count visits that arrive from outside the site or through an old #term= link: the
+      // "did sharing work" signal.
+      const redirected = new URLSearchParams(location.search).has('r');
+      let internal = false;
+      try { internal = new URL(document.referrer).origin === location.origin; } catch (err) { /* no referrer */ }
+      if (redirected || !internal) trackEvent('term_view', { term: t.term, category: t.category, source: 'deep_link' });
+      if (redirected) history.replaceState(history.state, '', location.pathname);
+    }
+
+    // ---------- Share ----------
     shareTerm(t) {
-      // Points at the generated static term page (see scripts/generate_term_pages.py),
-      // which carries this term's own social-preview tags and redirects here — not the
-      // old #hash link, which social crawlers can never see since fragments never reach
-      // a server. basePath handles both root and subpath deployments.
       const slug = this.slugify(t.term);
-      const basePath = window.location.pathname.replace(/index\.html$/, '');
-      const url = `${window.location.origin}${basePath}term/${slug}/`;
+      const url = new URL(this.termUrl(t), window.location.href).href;
       navigator.clipboard.writeText(url).then(() => {
         this.showToast('🔗 Link copied to clipboard!');
         trackEvent('share', { method: 'copy_link', content_type: 'term', item_id: slug, term: t.term });
       }).catch(() => {
-        this.showToast("Couldn't copy automatically — link is in your address bar.", true);
-      });
-    }
-
-    // Deliberately isolated from searchTerms()/Fuse: a deep link must resolve to exactly
-    // one term or none, never an approximate/ranked match. Do not route this through the
-    // search bar's matching logic even if it seems like reusable code — that logic is fuzzy
-    // and rank-ordered by design, which is correct for a search box and wrong for a hash
-    // lookup. Matches against the canonical `this.terms` array as loaded from terms.json,
-    // never a filtered/sorted view of it.
-    checkDeepLink() {
-      const match = window.location.hash.match(/#term=(.+)/);
-      if (!match) return;
-      const slug = match[1];
-      const found = this.terms.find(
-        (t) => this.slugify(t.term) === slug || (t.aliases || []).some((a) => this.slugify(a) === slug)
-      );
-      if (found) {
-        // Distinct from a generic 'term_view' on internal navigation (Cmd+K, related-term
-        // chips) — this specifically measures whether shared links actually get followed.
-        trackEvent('term_view', { term: found.term, category: found.category, source: 'deep_link' });
-        this.jumpToTerm(found);
-      } else {
-        // Never fall through silently: an unmatched slug must produce a visible, honest
-        // "not found" signal, not nothing — a silent no-op here is indistinguishable from
-        // a working link to anyone testing casually, and would hide this entire class of
-        // bug (stale/incorrect term data, a bad or outdated shared link) instead of
-        // surfacing it. This branch is unreachable when found is some other, unrelated term
-        // — the lookup above only ever returns the real match or nothing.
-        trackEvent('term_view', { term: null, category: null, source: 'deep_link', slug, found: false });
-        this.showToast(`Couldn't find that term — it may have been renamed. Try searching for it instead.`, true);
-      }
-    }
-
-    // Clears filters so the target is guaranteed visible, scrolls to it, and gives it a
-    // brief highlight pulse. Shared by deep links, the Cmd+K palette, and related-term links.
-    jumpToTerm(t) {
-      this.currentCategory = 'all';
-      this.searchQuery = '';
-      this.dom.mainInput.value = '';
-      this.renderCategoryChips();
-      this.renderTerms();
-
-      const el = document.getElementById(`term-${this.slugify(t.term)}`);
-      if (!el) return;
-
-      // Scrolling to a freshly-rendered element is genuinely unreliable on a cold/first
-      // load: the Tailwind CDN script generates matching utility CSS reactively and
-      // asynchronously (not synchronously within this call), and Google Fonts can still be
-      // mid-fetch, both reflowing card heights after the fact. A fixed animation-frame
-      // delay alone was not enough — verified by repeated real-navigation testing, not just
-      // a single pass — so this waits for web fonts to finish loading, then double-checks
-      // after the scroll actually lands and nudges it once more if a late layout shift
-      // (something this can't fully enumerate in advance) still moved the target.
-      const settled = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-      settled.then(() => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            const behavior = this.prefersReducedMotion() ? 'auto' : 'smooth';
-            el.scrollIntoView({ behavior, block: 'center' });
-            el.classList.add('deep-link-highlight');
-            setTimeout(() => el.classList.remove('deep-link-highlight'), 1700);
-
-            setTimeout(() => {
-              const rect = el.getBoundingClientRect();
-              const inView = rect.top >= 0 && rect.bottom <= window.innerHeight;
-              if (!inView) el.scrollIntoView({ behavior: 'auto', block: 'center' });
-            }, behavior === 'smooth' ? 700 : 50);
-          });
-        });
+        this.showToast("Couldn't copy automatically — copy the address of the term's page instead.", true);
       });
     }
 
@@ -705,7 +976,9 @@
 
     // ---------- Cmd+K palette ----------
     openCmdModal() {
-      this.lastFocusedEl = document.activeElement;
+      if (!this.terms) return;
+      this.searchBoxes.forEach((box) => box.close());
+      if (this.dom.cmdModal.classList.contains('hidden')) this.lastFocusedEl = document.activeElement;
       this.dom.cmdModal.classList.remove('hidden');
       this.dom.cmdInput.value = '';
       this.dom.cmdInput.focus();
@@ -714,34 +987,35 @@
 
     closeCmdModal() {
       this.dom.cmdModal.classList.add('hidden');
-      if (this.lastFocusedEl) this.lastFocusedEl.focus();
+      if (this.lastFocusedEl) this.lastFocusedEl.focus({ preventScroll: true });
     }
 
     renderCmdResults(query) {
       const trimmed = query.trim();
-      this.cmdMatches = (trimmed ? this.searchTerms(trimmed) : this.terms).slice(0, 8);
+      this.cmdMatches = (trimmed ? this.searchTerms(trimmed) : this.terms).slice(0, RESULT_LIMIT);
       this.cmdHighlightIndex = this.cmdMatches.length ? 0 : -1;
 
       if (this.cmdMatches.length === 0) {
-        this.dom.cmdResults.innerHTML = `<div class="p-4 text-center text-slate-400 text-sm">No terms found for "${this.escapeHtml(trimmed)}"</div>`;
+        this.dom.cmdResults.innerHTML = `<div class="cmd-option">No terms found for "${this.escapeHtml(trimmed)}"</div>`;
         this.dom.cmdInput.removeAttribute('aria-activedescendant');
         return;
       }
 
       this.dom.cmdResults.innerHTML = this.cmdMatches.map((t, i) => `
-        <div id="cmd-opt-${i}" role="option" aria-selected="${i === this.cmdHighlightIndex}" data-index="${i}"
-          class="p-3 rounded-xl cursor-pointer transition-all flex items-center justify-between gap-3 border ${i === this.cmdHighlightIndex ? 'bg-navy-950 border-teal-400/30' : 'border-transparent hover:bg-navy-950/60'}">
-          <div class="min-w-0">
-            <span class="text-xs font-mono text-teal-400">${this.escapeHtml(t.category)}</span>
-            <h3 class="text-white font-bold text-sm">${this.formatTermHTML(t.term)}</h3>
-            <p class="text-slate-400 text-xs truncate max-w-md">${this.escapeHtml(t.real)}</p>
-          </div>
-          <kbd class="text-[10px] font-mono text-slate-400 px-2 py-1 bg-navy-900 border border-slate-700 rounded shrink-0">Select</kbd>
+        <div id="cmd-opt-${i}" role="option" aria-selected="false" data-index="${i}" class="cmd-option">
+          <span class="cmd-text">
+            <span class="cmd-cat">${this.escapeHtml(t.category)}</span>
+            <span class="cmd-term">${this.formatTermHTML(t.term)}</span>
+            <span class="cmd-snip"><span class="s-p">${this.escapeHtml(t.playful)}</span><span class="s-r">${this.escapeHtml(t.real)}</span></span>
+          </span>
+          <span class="opt-enter" aria-hidden="true">↵</span>
         </div>`).join('');
 
       this.dom.cmdResults.querySelectorAll('[data-index]').forEach((el) => {
         el.addEventListener('click', () => this.selectCmdTerm(this.cmdMatches[Number(el.dataset.index)]));
-        el.addEventListener('mouseenter', () => { this.cmdHighlightIndex = Number(el.dataset.index); this.updateCmdHighlight(); });
+        el.addEventListener('mousemove', () => {
+          if (this.cmdHighlightIndex !== Number(el.dataset.index)) { this.cmdHighlightIndex = Number(el.dataset.index); this.updateCmdHighlight(); }
+        });
       });
       this.updateCmdHighlight();
     }
@@ -750,15 +1024,11 @@
       this.dom.cmdResults.querySelectorAll('[data-index]').forEach((el) => {
         const active = Number(el.dataset.index) === this.cmdHighlightIndex;
         el.setAttribute('aria-selected', String(active));
-        el.classList.toggle('bg-navy-950', active);
-        el.classList.toggle('border-teal-400/30', active);
-        el.classList.toggle('border-transparent', !active);
+        el.classList.toggle('is-active', active);
+        if (active) el.scrollIntoView({ block: 'nearest' });
       });
-      if (this.cmdHighlightIndex >= 0) {
-        this.dom.cmdInput.setAttribute('aria-activedescendant', `cmd-opt-${this.cmdHighlightIndex}`);
-      } else {
-        this.dom.cmdInput.removeAttribute('aria-activedescendant');
-      }
+      if (this.cmdHighlightIndex >= 0) this.dom.cmdInput.setAttribute('aria-activedescendant', `cmd-opt-${this.cmdHighlightIndex}`);
+      else this.dom.cmdInput.removeAttribute('aria-activedescendant');
     }
 
     handleCmdKeydown(e) {
@@ -777,16 +1047,17 @@
       }
     }
 
+    // On Browse the term opens in the list; anywhere else it opens its own page.
     selectCmdTerm(t) {
       this.closeCmdModal();
-      // Picking a result from the palette while studying means "take me to that term": leave the
-      // study view first (no focus/scroll restore, jumpToTerm sets both) so it isn't scrolling a hidden page.
       if (this.studyOpen) this.closeStudy({ restoreFocus: false, restoreScroll: false });
-      this.jumpToTerm(t);
+      if (PAGE === 'browse') this.jumpToRow(t);
+      else window.location.assign(this.termUrl(t));
     }
 
     // ---------- Submit-a-term modal ----------
     openSubmitModal() {
+      this.searchBoxes.forEach((box) => box.close());
       this.lastFocusedEl = document.activeElement;
       this.dom.submitModal.classList.remove('hidden');
       const focusable = this.dom.submitModal.querySelectorAll('button, input, select, textarea, [href]');
@@ -861,21 +1132,21 @@
       if (silent) toast.setAttribute('aria-hidden', 'true');
       else toast.setAttribute('role', 'status');
       if (key) toast.dataset.toastKey = key;
-      toast.className = `px-4 py-3 rounded-full text-sm font-bold shadow-xl backdrop-blur-md transition-all transform translate-y-4 opacity-0 ${silent ? 'pointer-events-none' : 'pointer-events-auto'} flex items-center gap-2 ${isError ? 'bg-pink-500 text-navy-950' : 'bg-teal-400 text-navy-950'}`;
+      toast.className = `toast toast-out${isError ? ' toast-error' : ''}${silent ? ' toast-silent' : ''}`;
       toast.textContent = message;
       this.dom.toastContainer.appendChild(toast);
 
-      requestAnimationFrame(() => toast.classList.remove('translate-y-4', 'opacity-0'));
+      requestAnimationFrame(() => toast.classList.remove('toast-out'));
       setTimeout(() => {
-        toast.classList.add('opacity-0', 'translate-y-4');
+        toast.classList.add('toast-out');
         setTimeout(() => toast.remove(), 300);
       }, duration || (isError ? 4200 : 2600));
     }
 
     // ---------- Study mode ----------
     // Flashcard review. Its progress lives under its own localStorage key, entirely separate
-    // from Save/heart, and the view swaps in place without touching the URL, so #term= deep
-    // links and checkDeepLink() are unaffected.
+    // from Save/heart, and the view swaps in place without touching the URL, so term links
+    // are unaffected. The lens does not apply here: a flashcard always reveals both sides.
 
     loadStudy() {
       // Null-prototype so a slug can never collide with an Object.prototype member.
@@ -1105,9 +1376,10 @@
     // Back/forward. Study is a full-screen view, so on phones and in the installed PWA the system
     // Back gesture should leave it rather than leave the site. A history entry is pushed carrying
     // STATE ONLY (no URL argument, so the hash is never touched and #term= deep links, which
-    // checkDeepLink() reads once on load, are unaffected). Every way of closing Study pops that
+    // followHashLink() reads, are unaffected). Every way of closing Study pops that
     // entry again so the stack never grows from repeated open/close.
-    openStudy({ push = true } = {}) {
+    openStudy({ push = true, opener = null } = {}) {
+      if (!this.terms) return;               // data still loading
       if (this.studyOpen) {
         this.focusStudyStart();
         return;
@@ -1121,8 +1393,11 @@
       }
       this.studyOpen = true;
       this.studyScrollY = window.scrollY;
-      this.dom.dictionaryView.hidden = true;
+      this.studyOpener = opener || this.dom.openStudyBtn;
+      this.searchBoxes.forEach((box) => box.close());
+      this.dom.pageView.hidden = true;
       this.dom.studyView.hidden = false;
+      this.setDock(false);
       this.scrollInstant(0);
       this.startStudySession(this.studyDeckKind);
       this.focusStudyStart();
@@ -1148,18 +1423,18 @@
       }
       this.resetStudyCardVisuals();
       this.dom.studyView.hidden = true;
-      this.dom.dictionaryView.hidden = false;
+      this.dom.pageView.hidden = false;
       if (restoreScroll) this.scrollInstant(this.studyScrollY);
-      if (restoreFocus) this.dom.openStudyBtn.focus({ preventScroll: true });
+      if (restoreFocus) {
+        const back = this.studyOpener && this.studyOpener.offsetParent ? this.studyOpener : this.dom.openStudyBtn;
+        back.focus({ preventScroll: true });
+      }
+      this.bindLensObserver();
     }
 
-    // html has scroll-behavior: smooth; view swaps should jump, not glide.
+    // View swaps jump, they don't glide.
     scrollInstant(y) {
-      const root = document.documentElement;
-      const prev = root.style.scrollBehavior;
-      root.style.scrollBehavior = 'auto';
       window.scrollTo(0, y);
-      root.style.scrollBehavior = prev;
     }
 
     revealStudyCard() {
@@ -1228,7 +1503,7 @@
 
     initStudy() {
       const d = this.dom;
-      d.openStudyBtn.addEventListener('click', () => this.openStudy());
+      d.openStudyBtn.addEventListener('click', () => this.openStudy({ opener: d.openStudyBtn }));
       d.studyClose.addEventListener('click', () => this.closeStudy());
       d.studyEmptyBack.addEventListener('click', () => this.closeStudy());
       d.studySummaryBack.addEventListener('click', () => this.closeStudy());
@@ -1250,9 +1525,9 @@
       });
       document.addEventListener('keydown', (e) => this.onStudyKeydown(e));
       window.addEventListener('popstate', (e) => this.onStudyPopState(e));
-      // "Home" while studying means leave Study; the plain href="#" would otherwise leave it open.
+      // On Home, the logo while studying means leave Study (elsewhere it simply navigates Home).
       d.logoHome.addEventListener('click', (e) => {
-        if (!this.studyOpen) return;
+        if (!this.studyOpen || PAGE !== 'home') return;
         e.preventDefault();
         this.closeStudy({ restoreFocus: false, restoreScroll: false });
         this.scrollInstant(0);
@@ -1264,6 +1539,8 @@
     onStudyPopState(e) {
       if (this.studyIgnorePops > 0) {
         this.studyIgnorePops -= 1;
+        // Closing popped back to the older entry: bring its URL in line with the filters on screen.
+        if (PAGE === 'browse') this.syncBrowseUrl();
         return;
       }
       if (this.studyOpen) {
@@ -1369,9 +1646,7 @@
       if (Math.abs(dx) < 24) { badge.classList.add('hidden'); return; }
       const known = dx > 0;
       badge.textContent = known ? 'Got it' : 'Still learning';
-      badge.className = 'pointer-events-none absolute top-4 px-3 py-1.5 rounded-md font-mono text-xs font-bold uppercase tracking-wider '
-        + (known ? 'right-4 bg-teal-400 text-navy-950' : 'left-4 bg-navy-900 border border-slate-500 text-slate-200')
-        + (Math.abs(dx) >= threshold ? ' ring-2 ring-white' : '');
+      badge.className = `swipe-badge ${known ? 'known' : 'learning'}${Math.abs(dx) >= threshold ? ' commit' : ''}`;
     }
 
     hideSwipeBadge() {
@@ -1402,21 +1677,138 @@
     }
   }
 
+  // One ARIA combobox with a listbox popup (WAI-ARIA APG combobox pattern). Focus stays in the
+  // input; aria-activedescendant marks the active option.
+  class SearchBox {
+    constructor(app, form) {
+      this.app = app;
+      this.form = form;
+      this.input = form.querySelector('input');
+      this.list = form.querySelector('[role="listbox"]');
+      this.status = form.querySelector('[role="status"]');
+      this.matches = [];
+      this.active = -1;
+
+      this.input.addEventListener('input', () => {
+        this.render();
+        clearTimeout(this.analyticsTimer);
+        const query = this.input.value.trim();
+        if (query && app.terms) this.analyticsTimer = setTimeout(() => trackEvent('search', { search_term: query, results_count: app.searchTerms(query).length }), 700);
+      });
+      this.input.addEventListener('keydown', (e) => this.onKeydown(e));
+      form.addEventListener('focusout', (e) => { if (!form.contains(e.relatedTarget)) this.close(); });
+      this.list.addEventListener('mousedown', (e) => e.preventDefault());   // keep focus in the input
+      this.list.addEventListener('click', (e) => {
+        const option = e.target.closest('[role="option"]');
+        if (option) this.choose(Number(option.dataset.index));
+      });
+      form.addEventListener('submit', (e) => this.onSubmit(e));
+    }
+
+    get isOpen() { return !this.list.hidden; }
+
+    render() {
+      const query = this.input.value.trim();
+      if (!query) { this.close(); this.announce(''); return; }
+      if (!this.app.terms) return;
+      const all = this.app.searchTerms(query);
+      this.matches = all.slice(0, RESULT_LIMIT);
+      this.active = -1;
+      this.input.removeAttribute('aria-activedescendant');
+      this.list.innerHTML = this.matches.map((t, i) => `<li role="option" id="${this.list.id}-o${i}" data-index="${i}" aria-selected="false"><span>${this.app.formatTermHTML(t.term)}</span><span class="opt-meta"><span class="opt-cat">${this.app.escapeHtml(t.category)}</span><span class="opt-enter" aria-hidden="true">↵</span></span></li>`).join('');
+      const found = this.matches.length > 0;
+      this.list.hidden = !found;
+      this.input.setAttribute('aria-expanded', String(found));
+      if (!found) this.announce('No matching terms. Press Enter to search the full list.');
+      else if (all.length > this.matches.length) this.announce(`Showing ${this.matches.length} of ${all.length} matching terms. Use up and down arrows to review.`);
+      else this.announce(`${all.length} matching ${all.length === 1 ? 'term' : 'terms'}. Use up and down arrows to review.`);
+    }
+
+    announce(message) {
+      clearTimeout(this.statusTimer);
+      this.status.textContent = '';
+      if (message) this.statusTimer = setTimeout(() => { this.status.textContent = message; }, 150);
+    }
+
+    setActive(index) {
+      this.active = index;
+      Array.from(this.list.children).forEach((option, i) => {
+        const on = i === index;
+        option.classList.toggle('is-active', on);
+        option.setAttribute('aria-selected', String(on));
+        if (on) option.scrollIntoView({ block: 'nearest' });
+      });
+      if (index >= 0) this.input.setAttribute('aria-activedescendant', this.list.children[index].id);
+      else this.input.removeAttribute('aria-activedescendant');
+    }
+
+    close() {
+      this.list.hidden = true;
+      this.list.innerHTML = '';
+      this.matches = [];
+      this.active = -1;
+      this.input.setAttribute('aria-expanded', 'false');
+      this.input.removeAttribute('aria-activedescendant');
+    }
+
+    onKeydown(e) {
+      if (e.isComposing) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (e.altKey && e.key === 'ArrowUp') { this.close(); return; }
+        if (!this.isOpen) {
+          this.render();
+          if (e.altKey) return;   // Alt+Down opens the list without choosing
+        }
+        const n = this.matches.length;
+        if (!n || e.altKey) return;
+        if (e.key === 'ArrowDown') this.setActive((this.active + 1) % n);
+        else this.setActive(this.active <= 0 ? n - 1 : this.active - 1);
+      } else if (e.key === 'Enter') {
+        if (this.isOpen && this.active >= 0) { e.preventDefault(); this.choose(this.active); }
+      } else if (e.key === 'Escape') {
+        // First Escape closes the list, the next clears the field; only an empty, closed
+        // field lets Escape travel on (to Study mode, for instance).
+        if (this.isOpen) { e.preventDefault(); e.stopPropagation(); this.close(); this.announce(''); }
+        else if (this.input.value) { e.preventDefault(); e.stopPropagation(); this.input.value = ''; this.announce(''); }
+      } else if (['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        if (this.active >= 0) this.setActive(-1);
+      } else if (e.key === 'Tab') {
+        this.close();
+      }
+    }
+
+    choose(index) {
+      const t = this.matches[index];
+      if (!t) return;
+      this.close();
+      window.location.assign(this.app.termUrl(t));
+    }
+
+    // Enter with no active option (or the arrow button) searches the full list.
+    onSubmit(e) {
+      const query = this.input.value.trim();
+      if (PAGE === 'browse' && this.app.dom.mainInput) {
+        e.preventDefault();
+        this.close();
+        if (this.app.studyOpen) this.app.closeStudy({ restoreFocus: false, restoreScroll: false });
+        this.app.resetBrowseFilters();
+        this.app.browse.query = query;
+        this.app.dom.mainInput.value = query;
+        this.input.value = '';
+        this.app.renderBrowse();
+        this.app.dom.mainInput.focus();
+      } else if (!query) {
+        e.preventDefault();
+        window.location.assign(`${BASE}browse/`);
+      }
+    }
+  }
+
   function catLabelFor(catId) {
     const found = CATEGORIES.find((c) => c.id === catId);
     return found ? found.label : catId;
   }
-
-  // Registered independently of the (async) data load below — the `load` event may well
-  // have already fired by the time terms.json resolves and the app constructs, and an
-  // addEventListener('load', ...) attached after that point would never fire.
-  function registerServiceWorker() {
-    if (!('serviceWorker' in navigator)) return;
-    const register = () => navigator.serviceWorker.register('sw.js').catch((err) => console.warn('SW registration failed', err));
-    if (document.readyState === 'complete') register();
-    else window.addEventListener('load', register);
-  }
-  registerServiceWorker();
 
   // Shows the cookie-consent banner if no prior choice is stored, loads GA on accept, and
   // never shows again once a choice (either way) has been made. Returns a Promise that
@@ -1426,14 +1818,10 @@
     const banner = document.getElementById('consent-banner');
     const acceptBtn = document.getElementById('consent-accept');
     const declineBtn = document.getElementById('consent-decline');
-    const backToTop = document.getElementById('back-to-top');
-    const toastContainer = document.getElementById('toast-container');
 
     return new Promise((resolve) => {
       const hide = () => {
         banner.classList.add('hidden');
-        backToTop.classList.remove('banner-visible');
-        toastContainer.classList.remove('banner-visible');
       };
 
       let stored = null;
@@ -1450,8 +1838,6 @@
       }
 
       banner.classList.remove('hidden');
-      backToTop.classList.add('banner-visible');
-      toastContainer.classList.add('banner-visible');
 
       acceptBtn.addEventListener('click', () => {
         try { localStorage.setItem(CONSENT_KEY, 'granted'); } catch (err) { /* app still works without persistence */ }
@@ -1479,8 +1865,6 @@
     const text = document.getElementById('install-banner-text');
     const actionBtn = document.getElementById('install-banner-action');
     const dismissBtn = document.getElementById('install-banner-dismiss');
-    const backToTop = document.getElementById('back-to-top');
-    const toastContainer = document.getElementById('toast-container');
 
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     if (isStandalone) return; // already installed — nothing to prompt
@@ -1491,13 +1875,9 @@
 
     const showBanner = () => {
       banner.classList.remove('hidden');
-      backToTop.classList.add('banner-visible');
-      toastContainer.classList.add('banner-visible');
     };
     const hideBanner = () => {
       banner.classList.add('hidden');
-      backToTop.classList.remove('banner-visible');
-      toastContainer.classList.remove('banner-visible');
     };
     const dismiss = () => {
       try { localStorage.setItem(INSTALL_DISMISS_KEY, '1'); } catch (err) { /* app still works without persistence */ }
@@ -1555,22 +1935,21 @@
   }
   initInstallPrompt(initConsentBanner());
 
-  // Sequencing guarantee: RxPlainedApp is constructed exactly once, here, and only after
-  // res.json() has resolved with the complete, fully-parsed array — res.json() has no
-  // partial/streaming result to observe early, it either resolves whole or rejects. checkDeepLink()
-  // runs synchronously inside the constructor (see its call site) against that same array, so
-  // there is no code path — now or from a future refactor — where a hash lookup can run before
-  // the term list is fully loaded, short of deliberately splitting this into more steps. Keep
-  // the fetch → parse → construct chain in one place rather than passing the terms array through
-  // intermediate functions/modules that could let a lookup slip in ahead of it.
-  fetch('data/terms.json')
+  // Sequencing guarantee: data-dependent features start exactly once, here, and only after
+  // res.json() has resolved with the complete, fully-parsed array — so there is no path where a
+  // term lookup can run before the list is fully loaded. Keep fetch → parse → setData in one place.
+  const app = new RxPlainedApp();
+  window.app = app;
+  fetch(`${BASE}data/terms.json`)
     .then((res) => res.json())
     .then((terms) => {
       if (!Array.isArray(terms) || terms.length === 0) throw new Error('terms.json returned no usable data');
-      window.app = new RxPlainedApp(terms);
+      app.setData(terms);
     })
     .catch((err) => {
-      document.getElementById('terms-container').innerHTML = '<p class="text-center text-slate-300 py-16">Couldn\'t load the dictionary right now. Try refreshing.</p>';
+      const list = document.getElementById('terms-container');
+      if (list) list.innerHTML = "<li><p>Couldn't load the dictionary right now. Try refreshing.</p></li>";
+      else app.showToast("Couldn't load the dictionary right now. Try refreshing.", true);
       console.error('Failed to load terms.json', err);
     });
 })();

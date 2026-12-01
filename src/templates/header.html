@@ -1,0 +1,17 @@
+<header class="site-header" id="site-header">
+  <div class="wrap header-row">
+    <a href="{{base}}" id="logo-home" class="logo" aria-label="RxPlained home"><span class="logo-mark" aria-hidden="true"><span></span></span><span class="logo-word" aria-hidden="true">RxPlained</span></a>
+    {{header_search}}
+    <nav class="primary-nav" aria-label="Primary">
+      <a class="nav-link" href="{{base}}browse/"{{nav_browse}}>Browse</a>
+      <a class="nav-link" href="{{base}}saved/"{{nav_saved}}>Saved <span id="saved-count" class="count-badge">0</span></a>
+      {{nav_play}}
+    </nav>
+    <button id="open-study" type="button" class="btn study-open">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 4h12M4 7h16M5 10h14a1 1 0 011 1v8a1 1 0 01-1 1H5a1 1 0 01-1-1v-8a1 1 0 011-1z"/></svg>
+      <span>Study</span>
+    </button>
+    <button id="cmd-k-btn" type="button" class="btn header-cmdk" aria-label="Quick search ⌘K">⌘K</button>
+    <button id="open-submit" type="button" class="btn btn-accent header-submit" data-open-submit>Submit a term</button>
+  </div>
+</header>

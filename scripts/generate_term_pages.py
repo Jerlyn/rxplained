@@ -1,41 +1,41 @@
 #!/usr/bin/env python3
 """
-Generates one static, lightweight HTML page per term at term/<slug>/index.html.
+Builds every HTML page of the site from src/templates/ and data/terms.json:
 
-Why this exists: RxPlained is a single-page app that deep-links via a URL
-*fragment* (#term=slug). Fragments are never sent to a server — not to a
-social-preview crawler (Facebook, Slack, Twitter/X, etc.), not to an edge
-function, nothing — so there's no way for anything server-side to know which
-term was shared, and every shared link showed the same generic site-wide
-preview no matter what.
+  index.html            Home
+  browse/index.html     the full list (rendered in the browser by js/app.js)
+  saved/index.html      saved terms
+  about/index.html      about
+  404.html              not found / offline fallback
+  term/<slug>/index.html one full page per term, readable without JavaScript
+  sitemap.xml, robots.txt
 
-Each generated page here is NOT a duplicate app — it's a minimal shim that:
-  1. Carries the correct <title>/description/OG/Twitter tags for that one term,
-     so a share unfurl actually shows the right term.
-  2. Immediately redirects a real visitor into the full interactive app at
-     /#term=<slug>, reusing the app's existing (unchanged) deep-link handling.
+The shared <head>, header, footer, dialogs and Study view come from one place
+(src/templates/), so they cannot drift between pages.
 
-Static output only — no server, no framework. Re-run this whenever
-data/terms.json changes, and commit the regenerated term/ directory (GitHub
-Pages and friends serve whatever's in the repo; there's no build step at
-deploy time to run this for you).
+Static output only: GitHub Pages serves whatever is committed, so re-run this after
+changing data/terms.json or any template, and commit the result. If a template or this
+script introduces a new class name, also rebuild the stylesheet.
 
 Usage:
-    python3 scripts/generate_term_pages.py
+    python3 scripts/generate_term_pages.py        (or: npm run build:pages)
+    npm run build                                 (pages, then CSS)
 """
 import json
 import re
 import shutil
-from pathlib import Path
+import unicodedata
 from html import escape
+from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 TERMS_JSON = ROOT / "data" / "terms.json"
+TEMPLATES = ROOT / "src" / "templates"
 OUTPUT_DIR = ROOT / "term"
 
 # Update this if the deployed domain ends up different from what's in the README's
-# deploy instructions — OG/canonical URLs must be absolute, so this can't be inferred
-# from the request the way a server-rendered app could.
+# deploy instructions: OG/canonical URLs must be absolute.
 BASE_URL = "https://rxplained.com"
 
 MAX_DESCRIPTION_LENGTH = 200
@@ -48,14 +48,47 @@ LEGACY_REDIRECTS = {
     "adc-antibody-drug-conjugate": "ADC (Which One? Antibody-Drug Conjugate vs. Art Directors Club vs. Apparent Diffusion Coefficient)",
 }
 
+CATEGORIES = [
+    ("Doctor Speak", "🩺"),
+    ("Money Talk", "💰"),
+    ("Legal Says", "⚖️"),
+    ("Behind the Ad", "🎬"),
+    ("Ask Your Doctor", "📺"),
+]
+
+# "Popular searches" chips on Home: (label, exact term name). The build fails if a name disappears.
+POPULAR = [
+    ("Fair Balance", "Fair Balance"),
+    ("2253 Submission", "2253 Submission"),
+    ("Boxed Warning", "Boxed Warning"),
+    ("MLR", "MLR (Medical-Legal Review)"),
+    ("Reminder Ad", "Reminder Ad"),
+]
+
 
 def slugify(s: str) -> str:
-    # Must exactly match js/app.js's slugify() — same regex semantics — so that
-    # generated page URLs line up with the hashes the app itself produces/expects.
+    # Must exactly match js/app.js's slugify() (same regex semantics) so that generated
+    # page URLs line up with the slugs the app itself produces and expects.
     s = s.lower()
     s = re.sub(r"[^a-z0-9]+", "-", s)
     s = re.sub(r"(^-|-$)", "", s)
     return s
+
+
+def sort_key(name: str):
+    """Approximates JavaScript's localeCompare() for these names: punctuation and spaces
+    sort before digits, digits before letters, and case and accents only break ties."""
+    primary = []
+    for ch in unicodedata.normalize("NFD", name):
+        if unicodedata.combining(ch):
+            continue
+        group = 2 if ch.isalpha() else 1 if ch.isdigit() else 0
+        primary.append((group, PUNCT_ORDER.get(ch, ord(ch)) if group == 0 else ord(ch.lower()[0])))
+    return (primary, name.swapcase())
+
+
+# ICU root-collation order of the punctuation that appears in term names.
+PUNCT_ORDER = {c: i for i, c in enumerate(" _-—,;:!?.'\"()[]@*/\\&#%+<=>|~$")}
 
 
 def truncate(text: str, max_len: int) -> str:
@@ -64,74 +97,243 @@ def truncate(text: str, max_len: int) -> str:
     return text[: max_len - 1].rsplit(" ", 1)[0] + "…"
 
 
-# Colors below are deliberately plain hex literals, not Tailwind classes or tokens: these stubs are
-# framework-free on purpose (no Tailwind CDN, no external CSS, ~2 KB each) so crawlers and social
-# previews get a tiny page. #020C28 and #4ADEDE are the brand navy and teal. #C4C9D4 is a light
-# blue-grey for body text that intentionally matches no Tailwind shade (nearest is slate-300,
-# #CBD5E1); it only shows for the instant before the redirect. Keep this comment OUT of the
-# template string below, otherwise it would change every generated page.
-PAGE_TEMPLATE = """<!DOCTYPE html>
+def format_term_html(term: str) -> str:
+    """Mirror of formatTermHTML() in js/app.js: a leading quoted phrase renders in italics."""
+    match = re.match(r'^"([^"]+)"(.*)$', term)
+    if not match:
+        return escape(term)
+    return f"<em>{escape(match.group(1))}</em>{escape(match.group(2))}"
+
+
+def template(name: str) -> str:
+    return (TEMPLATES / f"{name}.html").read_text(encoding="utf-8")
+
+
+def fill(text: str, values: dict) -> str:
+    """Replaces {{name}} placeholders in one pass, so inserted text is never re-expanded."""
+    def sub(match):
+        key = match.group(1)
+        if key not in values:
+            raise SystemExit(f"Template placeholder {{{{{key}}}}} has no value")
+        return str(values[key])
+    return re.sub(r"\{\{(\w+)\}\}", sub, text)
+
+
+def search_form(base, ident, variant, landmark, placeholder):
+    return fill(template("search"), {"base": base, "id": ident, "variant": variant,
+                                     "landmark": landmark, "placeholder": placeholder})
+
+
+def lens(label_id):
+    return fill(template("lens"), {"label_id": label_id})
+
+
+def render_page(*, page, base, title, description, canonical, content, nav=None,
+                head_extra="", og_description=None, og_image=None, large_card=False):
+    current = ' aria-current="page"'
+    header = fill(template("header"), {
+        "base": base,
+        "header_search": search_form(base, "header-search", "search-header", "Site search", "Search a term"),
+        "nav_browse": current if nav == "browse" else "",
+        "nav_saved": current if nav == "saved" else "",
+        # A Play link appears only once /play/ exists.
+        "nav_play": f'<a class="nav-link" href="{base}play/">Play</a>' if (ROOT / "play" / "index.html").exists() else "",
+    })
+    large = large_card
+    return fill(template("layout"), {
+        "base": base,
+        "page": page,
+        "title": escape(title),
+        "description": escape(description),
+        "canonical": escape(canonical),
+        "head_extra": head_extra or f'<link rel="canonical" href="{escape(canonical)}">',
+        "og_description": escape(og_description or description),
+        "og_image": og_image or f"{BASE_URL}/images/og-image.png",
+        "og_image_size": ('<meta property="og:image:width" content="1200">\n'
+                          '<meta property="og:image:height" content="630">') if large else "",
+        "twitter_card": "summary_large_image" if large else "summary",
+        "header": header,
+        "lens_dock": lens("lens-label-dock"),
+        "content": content,
+        "study": template("study"),
+        "footer": fill(template("footer"), {"base": base}),
+        "overlays": template("overlays"),
+    })
+
+
+def related_terms(term, terms, count=3):
+    """Same rule as getRelatedTerms() in js/app.js: the next terms alphabetically in the category."""
+    same = sorted((t for t in terms if t["category"] == term["category"] and t is not term),
+                  key=lambda t: sort_key(t["term"]))
+    if not same:
+        return []
+    mine = sort_key(term["term"])
+    start = next((i for i, t in enumerate(same) if sort_key(t["term"]) > mine), 0)
+    return [same[(start + i) % len(same)] for i in range(min(count, len(same)))]
+
+
+def snippet(term, limit=150):
+    return (f'<span class="s-p">{escape(truncate(term["playful"], limit))}</span>'
+            f'<span class="s-r">{escape(truncate(term["real"], limit))}</span>')
+
+
+def build_term_page(term, terms):
+    slug = slugify(term["term"])
+    cards = "".join(
+        f'<article class="card"><span class="tag">{escape(r["category"])}</span>'
+        f'<h3><a class="stretch" href="../{slugify(r["term"])}/">{format_term_html(r["term"])}</a></h3>'
+        f'<p>{snippet(r)}</p></article>'
+        for r in related_terms(term, terms)
+    )
+    content = fill(template("term"), {
+        "category": escape(term["category"]),
+        "category_query": quote(term["category"]),
+        "term_text": escape(term["term"]),
+        "term_html": format_term_html(term["term"]),
+        "playful": escape(term["playful"]),
+        "real": escape(term["real"]),
+        "slug": slug,
+        "lens_page": lens("lens-label-page"),
+        "related": cards,
+    })
+    return render_page(
+        page="term", base="../../", title=f"{term['term']} — RxPlained",
+        description=truncate(term["playful"], MAX_DESCRIPTION_LENGTH),
+        canonical=f"{BASE_URL}/term/{slug}/", content=content,
+        og_image=f"{BASE_URL}/icons/icon-512.png",
+    )
+
+
+# Redirect shim for retired slugs. Deliberately tiny, with no stylesheet or script files.
+REDIRECT_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{title}</title>
 <meta name="description" content="{description}">
-<link rel="canonical" href="{canonical_url}">
-<meta http-equiv="refresh" content="0; url={redirect_url}">
-
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="RxPlained">
+<link rel="canonical" href="{canonical}">
+<meta http-equiv="refresh" content="0; url={target}">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{description}">
-<meta property="og:url" content="{canonical_url}">
+<meta property="og:url" content="{canonical}">
 <meta property="og:image" content="{base_url}/icons/icon-512.png">
-
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="{title}">
-<meta name="twitter:description" content="{description}">
-<meta name="twitter:image" content="{base_url}/icons/icon-512.png">
-
-<meta name="theme-color" content="#020C28">
-<link rel="icon" href="{base_url}/icons/icon-192.png">
-<style>
-  body {{
-    background: #020C28; color: #C4C9D4; margin: 0; padding: 24px; min-height: 100vh;
-    display: flex; align-items: center; justify-content: center; text-align: center;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }}
-  a {{ color: #4ADEDE; }}
-</style>
-<script>location.replace({redirect_url_js});</script>
+<script>location.replace({target_js});</script>
 </head>
 <body>
-  <p>Redirecting to <a href="{redirect_url}">{term_escaped}</a> on RxPlained…</p>
+  <p>Redirecting to <a href="{target}">{name}</a> on RxPlained…</p>
 </body>
 </html>
 """
 
 
-def build_page(term: dict) -> str:
+def build_redirect(term):
     slug = slugify(term["term"])
-    canonical_url = f"{BASE_URL}/term/{slug}/"
-    redirect_url = f"/#term={slug}"
-    title = f"{term['term']} — RxPlained"
-    description = truncate(term["playful"], MAX_DESCRIPTION_LENGTH)
-
-    return PAGE_TEMPLATE.format(
-        title=escape(title),
-        description=escape(description),
-        canonical_url=escape(canonical_url),
-        redirect_url=escape(redirect_url),
-        redirect_url_js=json.dumps(redirect_url),
-        base_url=BASE_URL,
-        term_escaped=escape(term["term"]),
+    target = f"../{slug}/"
+    return REDIRECT_TEMPLATE.format(
+        title=escape(f"{term['term']} — RxPlained"),
+        description=escape(truncate(term["playful"], MAX_DESCRIPTION_LENGTH)),
+        canonical=escape(f"{BASE_URL}/term/{slug}/"),
+        target=escape(target), target_js=json.dumps(target),
+        base_url=BASE_URL, name=escape(term["term"]),
     )
+
+
+def write(path: Path, text: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def letter_of(name: str) -> str:
+    """Mirror of letterOf() in js/app.js: first letter or digit; digits group under "#"."""
+    match = re.search(r"[A-Za-z0-9]", name)
+    first = match.group(0).upper() if match else "#"
+    return "#" if first.isdigit() else first
+
+
+def browse_filters(terms):
+    """The category pills and A to Z buttons are in the HTML so Browse doesn't shift when data arrives."""
+    items = [("all", "All Terms", "⚡", len(terms))]
+    items += [(c, c, icon, sum(1 for t in terms if t["category"] == c)) for c, icon in CATEGORIES]
+    items.append(("saved", "Saved", "♥", 0))
+    pills = "".join(
+        f'<button type="button" class="pill" data-cat-id="{escape(ident)}" aria-pressed="{str(ident == "all").lower()}">'
+        f'<span aria-hidden="true">{icon}</span><span>{escape(label)}</span><span class="pill-count">{n}</span></button>'
+        for ident, label, icon, n in items
+    )
+    number_label = ' aria-label="Terms starting with a number"'
+    letters = "".join(
+        f'<button type="button" data-letter="{l}" aria-pressed="false"{number_label if l == "#" else ""}>{l}</button>'
+        for l in sorted({letter_of(t["term"]) for t in terms})
+    )
+    return {"pills": pills, "letters": letters}
+
+
+def build_static_pages(terms):
+    count = len(terms)
+    by_name = {t["term"]: t for t in terms}
+
+    chips = []
+    for label, name in POPULAR:
+        if name not in by_name:
+            raise SystemExit(f"Popular chip '{label}' points to '{name}', which is not in terms.json.")
+        chips.append(f'<a class="chip" href="term/{slugify(name)}/">{escape(label)}</a>')
+
+    shelves = []
+    for category, icon in CATEGORIES:
+        n = sum(1 for t in terms if t["category"] == category)
+        shelves.append(
+            f'<article class="card shelf card-tint"><div><span class="mono-label"><span aria-hidden="true">{icon} </span>Shelf</span>'
+            f'<h3><a class="stretch" href="browse/?cat={quote(category)}">{escape(category)}</a></h3></div>'
+            f'<p class="shelf-count">{n} <small>terms</small></p></article>'
+        )
+
+    home_title = "RxPlained — The Pharma Advertising Dictionary"
+    home = fill(template("home"), {
+        "count": count,
+        "hero_search": search_form("./", "hero-search", "search-hero", "Search terms", "Search ad terms"),
+        "popular": "".join(chips),
+        "lens_page": lens("lens-label-page"),
+        "shelves": "\n      ".join(shelves),
+    })
+    write(ROOT / "index.html", render_page(
+        page="home", base="./", title=home_title,
+        description="RxPlained — the pharmaceutical advertising dictionary. Learn the jargon, decode the ads, one term at a time.",
+        og_description=f"{count} real terms — decoded, demystified, occasionally roasted.",
+        canonical=f"{BASE_URL}/", content=home, large_card=True))
+
+    write(ROOT / "browse" / "index.html", render_page(
+        page="browse", base="../", nav="browse", title="Browse all terms — RxPlained",
+        description=f"Browse all {count} pharma advertising terms by category or first letter, each with a playful pitch and the official definition.",
+        canonical=f"{BASE_URL}/browse/", large_card=True,
+        content=fill(template("browse"), {"lens_page": lens("lens-label-page"), **browse_filters(terms)})))
+
+    write(ROOT / "saved" / "index.html", render_page(
+        page="saved", base="../", nav="saved", title="Saved terms — RxPlained",
+        description="The pharma advertising terms you have saved on this device.",
+        canonical=f"{BASE_URL}/saved/",
+        head_extra=f'<meta name="robots" content="noindex">\n<link rel="canonical" href="{BASE_URL}/saved/">',
+        content=fill(template("saved"), {"lens_page": lens("lens-label-page")}), large_card=True))
+
+    write(ROOT / "about" / "index.html", render_page(
+        page="about", base="../", title="About — RxPlained",
+        description="What RxPlained is: a pharmaceutical advertising dictionary with a playful take and the official definition for every term.",
+        canonical=f"{BASE_URL}/about/", large_card=True,
+        content=fill(template("about"), {"count": count})))
+
+    # GitHub Pages serves 404.html at any depth, so this page alone uses root-absolute URLs.
+    write(ROOT / "404.html", render_page(
+        page="notfound", base="/", title="Page not found — RxPlained",
+        description="That page could not be opened. Search or browse the RxPlained dictionary.",
+        canonical=f"{BASE_URL}/404.html", head_extra='<meta name="robots" content="noindex">',
+        content=template("notfound"), large_card=True))
 
 
 SITEMAP_TEMPLATE = """<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>{base_url}/</loc></url>
+  <url><loc>{base_url}/browse/</loc></url>
+  <url><loc>{base_url}/about/</loc></url>
 {term_urls}</urlset>
 """
 
@@ -158,10 +360,6 @@ def main():
     with open(TERMS_JSON, encoding="utf-8") as f:
         terms = json.load(f)
 
-    if OUTPUT_DIR.exists():
-        shutil.rmtree(OUTPUT_DIR)
-    OUTPUT_DIR.mkdir(parents=True)
-
     seen_slugs = {}
     for term in terms:
         slug = slugify(term["term"])
@@ -172,26 +370,28 @@ def main():
             )
         seen_slugs[slug] = term["term"]
 
-        page_dir = OUTPUT_DIR / slug
-        page_dir.mkdir(parents=True, exist_ok=True)
-        (page_dir / "index.html").write_text(build_page(term), encoding="utf-8")
-
     terms_by_name = {t["term"]: t for t in terms}
     for old_slug, current_name in LEGACY_REDIRECTS.items():
         if old_slug in seen_slugs:
             raise SystemExit(f"Legacy slug '{old_slug}' collides with a real term ('{seen_slugs[old_slug]}').")
         if current_name not in terms_by_name:
             raise SystemExit(f"Legacy redirect '{old_slug}' points to '{current_name}', which is not in terms.json.")
-        page_dir = OUTPUT_DIR / old_slug
-        page_dir.mkdir(parents=True, exist_ok=True)
-        (page_dir / "index.html").write_text(build_page(terms_by_name[current_name]), encoding="utf-8")
+
+    build_static_pages(terms)
+
+    if OUTPUT_DIR.exists():
+        shutil.rmtree(OUTPUT_DIR)
+    for term in terms:
+        write(OUTPUT_DIR / slugify(term["term"]) / "index.html", build_term_page(term, terms))
+    for old_slug, current_name in LEGACY_REDIRECTS.items():
+        write(OUTPUT_DIR / old_slug / "index.html", build_redirect(terms_by_name[current_name]))
 
     write_sitemap(seen_slugs.keys())
     write_robots()
 
     print(
-        f"Generated {len(terms)} term pages (+{len(LEGACY_REDIRECTS)} legacy redirect) in "
-        f"{OUTPUT_DIR.relative_to(ROOT)}/, plus sitemap.xml and robots.txt"
+        f"Built Home, Browse, Saved, About, 404 and {len(terms)} term pages "
+        f"(+{len(LEGACY_REDIRECTS)} legacy redirect), plus sitemap.xml and robots.txt"
     )
 
 

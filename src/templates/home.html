@@ -1,0 +1,57 @@
+<div class="hero">
+  <div class="wrap">
+    <p class="eyebrow">{{count}} Rx Terms Decoded &amp; Deconstructed</p>
+    <h1 tabindex="-1">The pharma ad dictionary nobody asked for. <span class="hero-hl">Everybody needed.</span></h1>
+    <p class="lede">Decoded, demystified, occasionally roasted.</p>
+    <div class="stage">
+      {{hero_search}}
+    </div>
+    <div class="chips" role="group" aria-label="Popular searches"><span class="mono-label">Popular</span>{{popular}}</div>
+    <div class="lens-row" data-lens-row><span class="mono-label" id="lens-label-page">Show me</span>{{lens_page}}</div>
+  </div>
+</div>
+
+<section class="section section-soft" aria-labelledby="shelf-heading">
+  <div class="wrap">
+    <div class="section-head"><h2 id="shelf-heading">Browse by shelf</h2><a class="text-link" href="browse/">See all terms</a></div>
+    <div class="card-grid">
+      {{shelves}}
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-label="Word of the Day">
+  <div class="wrap">
+    <article class="card wotd" id="wotd">
+      <div class="wotd-head">
+        <div>
+          <div class="tag-row"><span class="tag tag-teal">Word of the Day</span><span id="wotd-cat-badge" class="tag">Loading…</span></div>
+          <h2 class="wotd-title"><a id="wotd-term-title" href="browse/">—</a></h2>
+        </div>
+        <div class="actions" style="flex-wrap:nowrap">
+          <button id="wotd-speak-btn" type="button" class="icon-btn" aria-label="Listen to definition audio">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+          </button>
+          <button id="wotd-bookmark-btn" type="button" class="icon-btn save-btn" aria-label="Save Word of the Day" aria-pressed="false">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-1.293-6.364 4.5 4.5 0 00-6.364 0L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="pair">
+        <div class="pane pane-pitch">
+          <span class="pane-label"><span aria-hidden="true">&#127917;</span> The Pitch (Playful)</span>
+          <p id="wotd-playful-text">Loading daily prescription…</p>
+        </div>
+        <div class="pane pane-real">
+          <span class="pane-label"><span aria-hidden="true">&#128203;</span> The Reality (Official)</span>
+          <p id="wotd-real-text">Loading official meaning…</p>
+        </div>
+      </div>
+      <!-- Related-term chips left, Shuffle right from 641px up. DOM order, and so tab order, is chips then Shuffle. -->
+      <div class="wotd-foot">
+        <div id="wotd-related"></div>
+        <button id="random-wotd-btn" type="button" class="link-btn shuffle"><span aria-hidden="true">🔀&nbsp;</span>Shuffle Random Term</button>
+      </div>
+    </article>
+  </div>
+</section>

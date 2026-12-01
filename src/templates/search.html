@@ -1,0 +1,10 @@
+<form class="search {{variant}}" id="{{id}}-form" role="search" aria-label="{{landmark}}" data-search action="{{base}}browse/" method="get">
+  <div class="search-field">
+    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+    <label class="sr-only" for="{{id}}">Search pharma advertising terms</label>
+    <input class="search-input" id="{{id}}" name="q" type="search" role="combobox" aria-expanded="false" aria-controls="{{id}}-list" aria-autocomplete="list" placeholder="{{placeholder}}" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="search-go" type="submit" aria-label="Search"><span class="search-go-text" aria-hidden="true">Search</span><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <ul class="search-results" id="{{id}}-list" role="listbox" aria-label="Matching terms" hidden></ul>
+  <p class="sr-only" id="{{id}}-status" role="status"></p>
+</form>

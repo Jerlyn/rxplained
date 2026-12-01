@@ -1,0 +1,87 @@
+<!-- Cmd+K palette -->
+<div id="cmd-k-modal" class="modal-backdrop top hidden" role="dialog" aria-modal="true" aria-labelledby="cmd-modal-title">
+  <div class="palette">
+    <h2 id="cmd-modal-title" class="sr-only">Quick search</h2>
+    <div class="palette-head">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+      <label for="cmd-k-input" class="sr-only">Quick search terms</label>
+      <input type="text" id="cmd-k-input" class="palette-input" placeholder="Type to search terms or categories…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="cmd-k-results" aria-autocomplete="list">
+      <kbd>ESC</kbd>
+    </div>
+    <div id="cmd-k-results" class="palette-results" role="listbox" aria-label="Search results"></div>
+    <div class="palette-foot">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Select</span>
+      <span>RxPlained</span>
+    </div>
+  </div>
+</div>
+
+<!-- Submit-a-term modal -->
+<div id="submit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title">
+  <div class="modal">
+    <button id="close-submit-modal" type="button" class="modal-close" aria-label="Close dialog">&times;</button>
+    <div>
+      <h2 id="submit-modal-title">Propose a New Term</h2>
+      <p>Know pharma jargon we missed? Send it in — we read every submission.</p>
+    </div>
+    <form id="submit-form" class="form">
+      <input type="hidden" name="_subject" value="RxPlained term submission">
+      <div>
+        <label for="form-term" class="form-label">Term Name</label>
+        <input type="text" id="form-term" name="term" required placeholder="e.g. Fair Balance, Unbranded Campaign" class="field-input">
+      </div>
+      <div>
+        <label for="form-playful" class="form-label">The Pitch (Playful Definition)</label>
+        <textarea id="form-playful" name="definition" rows="2" required placeholder="The witty, realistic take on what it actually means…" class="field-input"></textarea>
+      </div>
+      <div>
+        <label for="form-real" class="form-label">The Reality (Official Definition)</label>
+        <textarea id="form-real" name="real" rows="2" required placeholder="The formal regulatory definition…" class="field-input"></textarea>
+      </div>
+      <div>
+        <label for="form-cat" class="form-label">Category</label>
+        <select id="form-cat" name="category" required class="field-input select-chevron">
+          <option value="">Select category…</option>
+          <option value="Doctor Speak">🩺 Doctor Speak</option>
+          <option value="Money Talk">💰 Money Talk</option>
+          <option value="Legal Says">⚖️ Legal Says</option>
+          <option value="Behind the Ad">🎬 Behind the Ad</option>
+          <option value="Ask Your Doctor">📺 Ask Your Doctor</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Send it in →</button>
+    </form>
+  </div>
+</div>
+
+<button id="back-to-top" type="button" aria-label="Back to top" class="back-to-top hidden">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+</button>
+
+<div id="toast-container" class="toasts"></div>
+
+<div id="install-banner" class="banner hidden" role="region" aria-label="Install RxPlained">
+  <div class="wrap banner-row">
+    <div class="banner-msg">
+      <span class="logo-mark" aria-hidden="true"><span></span></span>
+      <p id="install-banner-text">Install RxPlained for quick access from your home screen.</p>
+    </div>
+    <div class="banner-actions">
+      <button id="install-banner-action" type="button" class="btn btn-primary">Install</button>
+      <button id="install-banner-dismiss" type="button" aria-label="Dismiss install prompt" class="icon-btn">&times;</button>
+    </div>
+  </div>
+</div>
+
+<div id="consent-banner" class="banner hidden" role="region" aria-label="Analytics consent">
+  <div class="wrap banner-row">
+    <div class="banner-msg">
+      <span class="logo-mark" aria-hidden="true"><span></span></span>
+      <p>We use Google Analytics to see how people use RxPlained.</p>
+    </div>
+    <div class="banner-actions">
+      <button id="consent-decline" type="button" class="btn">No thanks</button>
+      <button id="consent-accept" type="button" class="btn btn-primary">Accept</button>
+    </div>
+  </div>
+</div>

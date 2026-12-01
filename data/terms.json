@@ -3538,5 +3538,44 @@
       "MBC",
       "metastatic breast cancer"
     ]
+  },
+  {
+    "term": "FCA (False Claims Act)",
+    "category": "Legal Says",
+    "playful": "The law that lets the government treat a bad bill as fraud, even when the bill came from someone else. Drug companies rarely bill Medicare or Medicaid themselves, but if their marketing causes doctors or pharmacies to submit false claims, they can still be on the hook. Kickbacks to prescribers and off-label promotion are the classic examples. Whistleblowers, often company insiders, can sue on the government's behalf and share in the recovery, and penalties are per false claim, so one small design choice repeated at scale adds up fast.",
+    "real": "A federal law (31 U.S.C. § 3729 et seq.) that makes it illegal to knowingly submit, or cause someone else to submit, a false claim for government payment. Violators owe triple the government's damages plus an inflation-adjusted penalty per false claim. For manufacturers, liability usually arrives indirectly: claims that result from kickbacks or other improper marketing can be treated as false. Private whistleblowers (called relators) can bring qui tam suits on the government's behalf and share in any recovery. The DOJ-HHS False Claims Act Working Group, renewed in July 2025, lists kickbacks and manipulation of EHR systems among its enforcement priorities.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": [
+      "False Claims Act",
+      "qui tam",
+      "whistleblower suit"
+    ]
+  },
+  {
+    "term": "EHR (Electronic Health Record)",
+    "category": "Doctor Speak",
+    "playful": "The digital version of the patient chart, and the screen doctors stare at all day. Every prescription, lab result, and allergy lives here, which makes it a powerful place to land an alert or a default at the exact moment of a decision, and exactly why regulators watch what gets built into it.",
+    "real": "A digital record of a patient's health information, created over time and across care settings, including medical history, diagnoses, medications, immunization dates, allergies, imaging, and lab results. It is built to be shared with other providers, unlike an EMR (electronic medical record), which is typically the digital chart within one practice. In pharma marketing and compliance, EHRs matter because alerts, prompts, and defaults built into them can influence prescribing. Sponsored alerts have drawn enforcement, including the 2020 Practice Fusion case, in which the EHR vendor admitted that pharma-sponsored alerts were designed to influence opioid prescribing.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": [
+      "electronic health record",
+      "electronic medical record",
+      "EMR"
+    ]
+  },
+  {
+    "term": "Dark Patterns",
+    "category": "Behind the Ad",
+    "playful": "Interface tricks that steer you into doing something you didn't mean to: a sign-up that's easy to start and hard to cancel, or a cookie banner where Accept is a big button and Decline is buried. Design that works on you instead of for you. Anything that collects consent or data, like a patient site's cookie banner or savings-card sign-up, can get scrutinized.",
+    "real": "Design practices that trick or manipulate users into choices they would not otherwise make, a term coined by user experience specialist Harry Brignull in 2010. The FTC's 2022 staff report, Bringing Dark Patterns to Light, groups common examples into four categories: design elements that induce false beliefs, that hide or delay disclosure of material information, that lead to unauthorized charges, and that obscure or subvert privacy choices. The report found them in contexts including e-commerce, cookie consent banners, children's apps, and subscription sales.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": [
+      "deceptive design",
+      "deceptive design patterns",
+      "manipulative design"
+    ]
   }
 ]

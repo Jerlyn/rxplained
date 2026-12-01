@@ -38,7 +38,8 @@ OUTPUT_DIR = ROOT / "term"
 # deploy instructions: OG/canonical URLs must be absolute.
 BASE_URL = "https://rxplained.com"
 
-MAX_DESCRIPTION_LENGTH = 200
+# 210 so the 205-character "2253 Submission" playful line reaches the meta tags whole.
+MAX_DESCRIPTION_LENGTH = 210
 
 # Old slug -> current term name. When a term is renamed or replaced after its static page has
 # already been deployed (and possibly shared), list the retired slug here so term/<old-slug>/

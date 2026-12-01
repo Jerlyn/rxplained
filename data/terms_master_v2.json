@@ -86,8 +86,8 @@
   {
     "term": "Binder Submission",
     "category": "Legal Says",
-    "playful": "The literal binder of paperwork pharma sends the FDA before certain ads can run \u2014 no PDF shortcuts here.",
-    "real": "Materials sent to OPDP for review for indications with Subpart E status."
+    "playful": "Most ads get filed when they first run. Accelerated approval products get an earlier, stricter deadline: the promotional pieces go to the FDA before they go live.",
+    "real": "Pre-dissemination submission of promotional materials to FDA, required for products under accelerated approval (21 CFR 314.550 for drugs, 21 CFR 601.45 for biologics). Materials intended for use within 120 days after approval are submitted during the preapproval review period; after that, materials are due at least 30 days before first use, unless FDA says otherwise."
   },
   {
     "term": "BLA (Biologics License Application)",
@@ -1418,8 +1418,8 @@
   {
     "term": "Sub-Part E",
     "category": "Legal Says",
-    "playful": "The FDA's fast lane for drugs targeting serious, life-threatening conditions with no good treatment options yet \u2014 speed matters more when the alternative is nothing at all.",
-    "real": "An FDA designation providing expedited approval pathways for drugs treating serious or life-threatening illnesses with high unmet medical need."
+    "playful": "The FDA's fast lane for drugs targeting serious, life-threatening conditions with no good treatment options yet. Speed matters more when the alternative is nothing at all.",
+    "real": "Shorthand for FDA's accelerated approval rules for serious or life-threatening illnesses. For drugs the rules sit in 21 CFR Part 314 Subpart H; for biological products they sit in 21 CFR Part 601 Subpart E. Products approved this way carry additional promotional-material submission requirements (see Binder Submission)."
   },
   {
     "term": "Submission Systems",
@@ -1736,8 +1736,8 @@
   {
     "term": "2253 Submission",
     "category": "Legal Says",
-    "playful": "The permission slip pharma has to hand the FDA before an ad airs, not after. Nobody's winging it here.",
-    "real": "Submission of promotional materials to OPDP prior to public use."
+    "playful": "The filing that goes to the FDA when a promotional piece goes live, not a permission slip beforehand. Form 2253 rides along with a copy of the ad or piece, submitted at first use. Nobody's winging it here.",
+    "real": "Form FDA 2253 is the transmittal that accompanies promotional labeling and advertisements submitted to FDA at the time of initial dissemination or publication, as required for approved prescription drugs (21 CFR 314.81(b)(3)(i)). It is a filing, not an approval: FDA generally does not clear ads before they run. Submission before dissemination is required only in specific cases, such as products under accelerated approval (see Binder Submission), and is otherwise voluntary, for advisory comments. Prescription drug submissions go to OPDP; CBER reviews materials for the biologics it regulates."
   },
   {
     "term": "REMS (Risk Evaluation and Mitigation Strategies)",

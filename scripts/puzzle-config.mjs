@@ -15,4 +15,5 @@ export const HOLD = {
   phrma: 'Hint 2 gives the full organization name, whose letters make up the answer in a way the initials check cannot see.',
   'rwe-real-world-evidence': 'Hint 2 contains every word of the expansion.',
   'tps-tumor-proportion-score': 'The Pitch clue spells the answer once its leading "The" is counted.',
+  'kol-key-opinion-leader': 'The Pitch clue spells out most of the expansion and two of the three letters.',
 };

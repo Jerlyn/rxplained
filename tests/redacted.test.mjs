@@ -3,7 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import core from '../js/play-core.js';
 import { candidate, contentWords, derive, expansionsShown, hideExpansion, sameStem, slugify, spelledOut } from '../scripts/build-puzzles.mjs';
 import { deal, measure } from '../scripts/deal.mjs';
@@ -153,17 +155,27 @@ test('published puzzles: schema, numbering, no flagged entry, no visible answer'
     assert.equal(at, term.playful.length);
   });
 });
+// Builds run on a throwaway copy of the repository: a test must never change the real schedule.
 test('two builds produce identical output, and dealing the schedule again changes nothing', () => {
-  const files = ['data/puzzles.json', 'data/puzzle-order.json', 'private/puzzle_candidates.md', 'private/puzzle_review.md'];
-  const build = (tz, ...args) => execFileSync(process.execPath, ['scripts/build-puzzles.mjs', ...args], { cwd: root, env: { ...process.env, TZ: tz } });
-  const committed = ['data/puzzles.json', 'data/puzzle-order.json'].map(read);
-  build('UTC');                                   // private/ does not exist in a fresh clone
-  assert.deepEqual(['data/puzzles.json', 'data/puzzle-order.json'].map(read), committed, 'committed data is stale');
-  const hash = () => files.map((f) => createHash('sha256').update(read(f)).digest('hex'));
-  const before = hash();
-  for (const run of [['Pacific/Pago_Pago'], ['Pacific/Kiritimati'], ['UTC', '--redeal-after=2'], ['UTC', '--redeal-after=2']]) {
-    build(...run);
-    assert.deepEqual(hash(), before, run.join(' '));
+  // the real path: the build script only runs when its own path matches the one it was started with
+  const copy = realpathSync(mkdtempSync(join(tmpdir(), 'redacted-')));
+  try {
+    for (const p of ['scripts', 'js/play-core.js', 'data/terms.json', 'data/puzzles.json', 'data/puzzle-order.json']) cpSync(new URL(p, root), join(copy, p), { recursive: true });
+    const files = ['data/puzzles.json', 'data/puzzle-order.json', 'private/puzzle_candidates.md', 'private/puzzle_review.md'];
+    const build = (tz, ...args) => execFileSync(process.execPath, [join(copy, 'scripts/build-puzzles.mjs'), ...args], { env: { ...process.env, TZ: tz } });
+    const hash = () => files.map((f) => createHash('sha256').update(readFileSync(join(copy, f))).digest('hex'));
+    build('UTC');
+    for (const f of files.slice(0, 2)) assert.equal(readFileSync(join(copy, f), 'utf8'), read(f), `${f} is stale`);
+    const normal = hash();
+    for (const tz of ['Pacific/Pago_Pago', 'Pacific/Kiritimati']) { build(tz); assert.deepEqual(hash(), normal, tz); }
+    build('UTC', '--redeal-after=2');
+    const dealt = hash();
+    build('Pacific/Kiritimati', '--redeal-after=2');
+    assert.deepEqual(hash(), dealt);
+    build('UTC');
+    assert.deepEqual(hash(), dealt, 'a normal build must keep a dealt order');
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
   }
 });
 test('seeded shuffle', () => {

@@ -182,7 +182,9 @@ function build() {
       return `  #${n} ${p ? `${p.name}: now held (${p.reasons.join('; ')})` : `${id}: its term was renamed, removed or flagged`}`;
     }).join('\n');
     throw new Error(`Published puzzles can no longer be built, and dropping them would renumber the rest:\n${why}\n`
-      + 'Restore the wording, add the slug to APPROVED in scripts/puzzle-config.mjs, or put the replacement id in that slot of data/puzzle-order.json.');
+      + 'Restore the wording, or add the slug to APPROVED in scripts/puzzle-config.mjs. To drop a puzzle that has not been played yet, '
+      + 'move the last id in data/puzzle-order.json into its slot. For a renamed term, '
+      + 'put its new id in the old slot (the id is "r" plus the first ten hex digits of the SHA-256 of the term slug).');
   }
   const known = new Set(previous.order);
   const fresh = usable.map((p) => p.id).filter((id) => !known.has(id)).sort();

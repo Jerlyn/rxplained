@@ -20,13 +20,15 @@
   </div>
 </section>
 
-<section class="section" aria-label="Word of the Day">
+<section class="section" aria-labelledby="today-heading">
   <div class="wrap">
+    <div class="section-head"><h2 id="today-heading">Today</h2><span class="mono-label">New every day, no streaks</span></div>
+    <div class="today">
     <article class="card wotd" id="wotd">
       <div class="wotd-head">
         <div>
           <div class="tag-row"><span class="tag tag-teal">Word of the Day</span><span id="wotd-cat-badge" class="tag">Loading…</span></div>
-          <h2 class="wotd-title"><a id="wotd-term-title" href="browse/">—</a></h2>
+          <h3 class="wotd-title"><a id="wotd-term-title" href="browse/">—</a></h3>
         </div>
         <div class="actions" style="flex-wrap:nowrap">
           <button id="wotd-speak-btn" type="button" class="icon-btn" aria-label="Listen to definition audio">
@@ -53,5 +55,13 @@
         <button id="random-wotd-btn" type="button" class="link-btn shuffle"><span aria-hidden="true">🔀&nbsp;</span>Shuffle Random Term</button>
       </div>
     </article>
+    <article class="card daily-card card-real">
+      <span class="tag">Daily game</span>
+      <h3><a class="stretch" href="play/redacted/">Redacted</a></h3>
+      <p class="daily-lead">Today's term is blacked out. Read the clue, crack the code in six guesses.</p>
+      <p class="mono-label daily-meta" id="daily-redacted" data-epoch="{{puzzle_epoch}}" data-total="{{puzzle_total}}">&nbsp;</p>
+      <span class="cta" aria-hidden="true">Play today's puzzle &rarr;</span>
+    </article>
+    </div>
   </div>
 </section>

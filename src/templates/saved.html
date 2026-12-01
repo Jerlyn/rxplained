@@ -11,8 +11,15 @@
   <h2 class="sr-only">Your saved terms</h2>
   <div id="saved-grid" class="card-grid" style="margin-top:24px"></div>
   <div id="saved-actions" class="actions hidden" style="margin-top:24px">
-    <button id="study-saved-btn" type="button" class="btn btn-primary">Study saved terms</button>
+    <a id="study-saved-btn" class="btn btn-primary" href="../play/study/?src=saved">Study saved terms</a>
+    <button id="copy-study-btn" type="button" class="btn">Copy study link</button>
   </div>
+  <p id="copy-study-status" class="status-line" role="status" aria-live="polite"></p>
+  <div id="copy-study-manual" class="copy-manual" hidden>
+    <label for="copy-study-url" class="form-label">Study link</label>
+    <input id="copy-study-url" type="text" class="field-input" readonly>
+  </div>
+  <p id="copy-study-note" class="fine hidden">The link carries term IDs only. Open it on another device to load the same deck.</p>
   <div id="saved-empty" class="empty hidden">
     <h2>Nothing saved yet</h2>
     <p>No saved terms yet. Tap the heart on any word to add it here.</p>

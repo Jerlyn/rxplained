@@ -3,13 +3,14 @@
 
   // Every page is generated from the same templates; these two attributes say where we are.
   const BASE = document.documentElement.dataset.base || './';   // path back to the site root
-  const PAGE = document.documentElement.dataset.page || '';     // home | browse | saved | about | term | notfound
+  const PAGE = document.documentElement.dataset.page || '';     // home | browse | saved | about | term | notfound | play | redacted | pitch | study
 
   const SAVED_KEY = 'rxplained:saved-terms';
   const STUDY_KEY = 'rxplained:study:v1';
   const LENS_KEY = 'rx_lens';
   const LENSES = ['pitch', 'both', 'reality'];
   const RESULT_LIMIT = 8;
+  const SHARED_DECK_LIMIT = 50;
   const FORMSPREE_ENDPOINT = 'https://formspree.io/f/mvkpwkze';
   const GA_MEASUREMENT_ID = 'G-N4ED2WXE30';
   const CONSENT_KEY = 'rxplained:analytics-consent';
@@ -69,14 +70,13 @@
 
       this.studyStorageOk = true;
       this.studyState = null;
-      this.studyOpen = false;
+      this.studyOpen = false;          // true on /play/study/ once the deck is built
       this.studyDeckKind = 'unknown';
-      this.studyScrollY = 0;
-      this.studyOpener = null;
-      this.studyPushed = false;        // true while our {rxStudy} history entry is the current one
-      this.studyIgnorePops = 0;        // popstates caused by our own history.back() in closeStudy()
-      this.studyForwardEntry = false;  // user went Back out of Study; Forward should bring it back
+      this.sharedDeck = null;          // terms from a ?ids= link
       this.study = this.emptyStudySession();
+      // Resolves once the dictionary has loaded: the Play games wait on it.
+      this.ready = new Promise((resolve, reject) => { this.resolveReady = resolve; this.rejectReady = reject; });
+      this.ready.catch(() => {});
 
       this.initDOM();
       this.initEvents();
@@ -86,6 +86,8 @@
       this.initFocusGuard();
       this.updateSavedBadge();
       this.focusHeadingOnNavigation();
+      if (PAGE === 'home') this.renderDailyCard();
+      if (PAGE === 'play' && new URLSearchParams(location.search).get('suggest') === 'scenario') this.openSubmitModal('scenario');
     }
 
     setData(terms) {
@@ -93,24 +95,25 @@
       this.fuse = new Fuse(this.terms, {
         keys: [
           { name: 'term', weight: 0.6 },
-          { name: 'aliases', weight: 0.6 },
+          { name: 'aliases', weight: 0.4 },
           { name: 'playful', weight: 0.2 },
           { name: 'real', weight: 0.2 },
         ],
         threshold: 0.25,
         ignoreLocation: true,
+        includeMatches: true,                // searchTerms() needs to know which field matched
       });
 
       if (this.followHashLink()) return;   // leaving for the term page: nothing else to draw
 
-      this.studyState = this.loadStudy();
-      this.initStudy();
       if (PAGE === 'home') this.initHome();
       else if (PAGE === 'browse') this.initBrowse();
       else if (PAGE === 'saved') this.initSaved();
       else if (PAGE === 'term') this.initTermPage();
+      else if (PAGE === 'study') this.initStudyPage();
       this.searchBoxes.forEach((box) => { if (document.activeElement === box.input && box.input.value) box.render(); });
       window.addEventListener('hashchange', () => this.followHashLink());
+      this.resolveReady();
     }
 
     // ---------- Utilities ----------
@@ -244,7 +247,8 @@
     // always surface "KOL (Key Opinion Leader)" before anything fuzzily matched inside
     // unrelated definition text. Term-name matches rank above alias-only matches, but both
     // sit ahead of fuzzy results. Fuzzy search only runs as a fallback when nothing matches
-    // a term name or alias at all.
+    // a term name or alias at all, and even then a term matched by name outranks one matched by
+    // alias, which outranks one matched only by its definitions.
     searchTerms(q) {
       const needle = q.toLowerCase();
       const direct = this.terms
@@ -276,7 +280,11 @@
           })
           .map((r) => r.item);
       }
-      return this.fuse.search(q).map((r) => r.item);
+      const tier = (r) => (r.matches.some((m) => m.key === 'term') ? 0 : r.matches.some((m) => m.key === 'aliases') ? 1 : 2);
+      return this.fuse.search(q)
+        .map((r, order) => ({ item: r.item, tier: tier(r), order }))
+        .sort((a, b) => a.tier - b.tier || a.order - b.order)
+        .map((r) => r.item);
     }
 
     getFilteredTerms() {
@@ -320,13 +328,12 @@
         submitModal: $('submit-modal'),
         closeSubmitBtn: $('close-submit-modal'),
         submitForm: $('submit-form'),
+        scenarioForm: $('scenario-form'),
 
         backToTop: $('back-to-top'),
         toastContainer: $('toast-container'),
 
         studyView: $('study-view'),
-        openStudyBtn: $('open-study'),
-        logoHome: $('logo-home'),
         studyClose: $('study-close'),
         studyDeck: $('study-deck'),
         studyKnown: $('study-known'),
@@ -358,7 +365,9 @@
         studyReviewLearning: $('study-review-learning'),
         studySummaryBack: $('study-summary-back'),
         studySummaryUndo: $('study-summary-undo'),
+        studyNote: $('study-note'),
         studyNoteExtra: $('study-note-extra'),
+        studyDeckNote: $('study-deck-note'),
       };
     }
 
@@ -375,9 +384,9 @@
         } else if (e.key === 'Escape') {
           if (!this.dom.cmdModal.classList.contains('hidden')) this.closeCmdModal();
           else if (!this.dom.submitModal.classList.contains('hidden')) this.closeSubmitModal();
-          // Study mode is a full in-page view, not a dialog, so it's deliberately last in this
-          // chain: a real modal open on top of it should eat Escape first.
-          else if (this.studyOpen) this.closeStudy();
+          // Study is a page, not a dialog, so it is deliberately last in this chain: a real modal
+          // open on top of it should eat Escape first.
+          else if (this.studyOpen) this.leaveStudy(`${BASE}play/`);
         } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
           const el = document.activeElement;
           const typing = el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
@@ -393,11 +402,14 @@
       this.dom.cmdInput.addEventListener('input', (e) => this.renderCmdResults(e.target.value));
       this.dom.cmdInput.addEventListener('keydown', (e) => this.handleCmdKeydown(e));
 
-      document.querySelectorAll('[data-open-submit]').forEach((btn) => btn.addEventListener('click', () => this.openSubmitModal()));
+      document.querySelectorAll('[data-open-submit]').forEach((btn) => btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.openSubmitModal(btn.dataset.openSubmit);
+      }));
       this.dom.closeSubmitBtn.addEventListener('click', () => this.closeSubmitModal());
       this.dom.submitModal.addEventListener('click', (e) => { if (e.target === this.dom.submitModal) this.closeSubmitModal(); });
       this.dom.submitModal.addEventListener('keydown', (e) => this.trapFocus(e, this.dom.submitModal));
-      this.dom.submitForm.addEventListener('submit', (e) => { e.preventDefault(); this.handleFormSubmit(); });
+      [this.dom.submitForm, this.dom.scenarioForm].forEach((form) => form.addEventListener('submit', (e) => { e.preventDefault(); this.handleFormSubmit(form); }));
 
       window.addEventListener('scroll', () => {
         if (this._scrollTicking) return;
@@ -431,7 +443,8 @@
       if (!nav || nav.type !== 'navigate' || location.hash || new URLSearchParams(location.search).has('r')) return;
       let internal = false;
       try { internal = new URL(document.referrer).origin === location.origin; } catch (err) { /* no referrer */ }
-      const h1 = document.querySelector('#page-view h1');
+      // Study puts focus on its first card instead.
+      const h1 = PAGE === 'study' ? null : document.querySelector('#page-view h1');
       if (internal && h1 && document.activeElement === document.body) h1.focus({ preventScroll: true });
     }
 
@@ -570,7 +583,7 @@
 
     setDock(show) {
       const bar = this.dom.lensbar;
-      const on = show && !this.studyOpen && !SHORT.matches;
+      const on = show && !SHORT.matches;
       if (bar.hidden === !on) return;
       if (!on && bar.contains(document.activeElement)) {
         const choice = document.activeElement.dataset.lensBtn;
@@ -613,7 +626,7 @@
     focusSearch() {
       const hero = $('hero-search');
       const sticky = getComputedStyle(this.dom.header).position === 'sticky';
-      if (hero && !this.studyOpen && (!this.heroGone || !sticky)) { hero.focus(); return; }
+      if (hero && (!this.heroGone || !sticky)) { hero.focus(); return; }
       if (PAGE === 'home') this.setCompactSearch(true);
       $('header-search').focus();
     }
@@ -631,6 +644,17 @@
         this.speakText(`${t.term}. Definition: ${t.real}`);
       });
       $('wotd-bookmark-btn').addEventListener('click', () => this.toggleSave(this.wotdTerm()));
+    }
+
+    // The Daily game card says which puzzle is up today; the dates come from the page itself.
+    renderDailyCard() {
+      const el = $('daily-redacted');
+      if (!el || !window.RxCore) return;
+      const total = Number(el.dataset.total);
+      const today = window.RxCore.schedule(el.dataset.epoch, total, new Date());
+      if (today.today) el.textContent = `Puzzle #${today.today} is up today`;
+      else if (today.exhausted) el.textContent = `All ${total} puzzles are unlocked`;
+      else el.textContent = 'Puzzles start soon';
     }
 
     wotdTerm() { return this.terms[this.wotdIndex]; }
@@ -900,11 +924,31 @@
         const btn = e.target.closest('[data-save-slug]');
         if (btn) this.toggleSave(this.findBySlug(btn.dataset.saveSlug));
       });
-      $('study-saved-btn').addEventListener('click', (e) => {
-        this.studyDeckKind = 'saved';
-        this.openStudy({ opener: e.currentTarget });
-      });
+      $('copy-study-btn').addEventListener('click', () => this.copyStudyLink());
       this.renderSaved();
+    }
+
+    // A link that carries term IDs (slugs) and nothing else.
+    copyStudyLink() {
+      const saved = this.terms.filter((t) => this.isSaved(t)).sort((a, b) => a.term.localeCompare(b.term));
+      const ids = saved.slice(0, SHARED_DECK_LIMIT).map((t) => this.slugify(t.term));
+      const url = new URL(`${BASE}play/study/?ids=${ids.join(',')}`, window.location.href).href;
+      const status = $('copy-study-status');
+      const manual = $('copy-study-manual');
+      const announce = (message) => {
+        status.textContent = '';
+        clearTimeout(this._copyTimer);
+        this._copyTimer = setTimeout(() => { status.textContent = message; }, 60);
+      };
+      const over = saved.length > SHARED_DECK_LIMIT ? `. It holds the first ${SHARED_DECK_LIMIT} of your ${saved.length} saved terms` : '';
+      Promise.resolve()
+        .then(() => navigator.clipboard.writeText(url))
+        .then(() => { manual.hidden = true; announce(`Study link copied${over}`); })
+        .catch(() => {
+          manual.hidden = false;
+          $('copy-study-url').value = url;
+          announce(`Couldn't copy automatically. The link is in the box below${over}`);
+        });
     }
 
     renderSaved() {
@@ -916,6 +960,9 @@
       }).join('');
       $('saved-empty').classList.toggle('hidden', list.length > 0);
       $('saved-actions').classList.toggle('hidden', list.length === 0);
+      $('copy-study-note').classList.toggle('hidden', list.length === 0);
+      $('copy-study-status').textContent = '';
+      $('copy-study-manual').hidden = true;
       const status = $('saved-status');
       status.textContent = '';
       clearTimeout(this._savedTimer);
@@ -1050,18 +1097,33 @@
     // On Browse the term opens in the list; anywhere else it opens its own page.
     selectCmdTerm(t) {
       this.closeCmdModal();
-      if (this.studyOpen) this.closeStudy({ restoreFocus: false, restoreScroll: false });
       if (PAGE === 'browse') this.jumpToRow(t);
       else window.location.assign(this.termUrl(t));
     }
 
     // ---------- Submit-a-term modal ----------
-    openSubmitModal() {
+    // Two forms share the dialog: a new term, or an idea for the Fair Balance Audit.
+    openSubmitModal(variant) {
       this.searchBoxes.forEach((box) => box.close());
       this.lastFocusedEl = document.activeElement;
+      const scenario = variant === 'scenario';
+      $('submit-modal-title').textContent = scenario ? 'Suggest an audit scenario' : 'Propose a New Term';
+      $('submit-modal-intro').textContent = scenario
+        ? 'Describe a mock piece the Fair Balance Audit could use. We read every submission.'
+        : 'Know pharma jargon we missed? Send it in — we read every submission.';
+      $('scenario-warning').hidden = !scenario;
+      this.dom.scenarioForm.hidden = !scenario;
+      this.dom.submitForm.hidden = scenario;
+      if (scenario) this.dom.submitModal.setAttribute('aria-describedby', 'scenario-warning');
+      else this.dom.submitModal.removeAttribute('aria-describedby');
       this.dom.submitModal.classList.remove('hidden');
-      const focusable = this.dom.submitModal.querySelectorAll('button, input, select, textarea, [href]');
+      const focusable = this.focusableIn(this.dom.submitModal);
       if (focusable.length) focusable[0].focus();
+    }
+
+    focusableIn(el) {
+      return Array.from(el.querySelectorAll('button, input:not([type="hidden"]), select, textarea, [href]'))
+        .filter((node) => !node.disabled && !node.closest('[hidden]'));
     }
 
     closeSubmitModal() {
@@ -1071,7 +1133,7 @@
 
     trapFocus(e, modal) {
       if (e.key !== 'Tab') return;
-      const focusable = Array.from(modal.querySelectorAll('button, input, select, textarea, [href]'));
+      const focusable = this.focusableIn(modal);
       if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -1084,8 +1146,7 @@
       }
     }
 
-    async handleFormSubmit() {
-      const form = this.dom.submitForm;
+    async handleFormSubmit(form) {
       const submitBtn = form.querySelector('button[type="submit"]');
       const originalText = submitBtn.textContent;
       submitBtn.disabled = true;
@@ -1103,7 +1164,7 @@
           this.fireConfetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
           // Only the controlled-vocabulary category, never the free-text term/definition
           // fields someone typed — those don't belong in analytics.
-          trackEvent('term_submitted', { category: form.elements.category.value || 'unspecified' });
+          if (form === this.dom.submitForm) trackEvent('term_submitted', { category: form.elements.category.value || 'unspecified' });
           this.closeSubmitModal();
           form.reset();
         } else {
@@ -1145,8 +1206,8 @@
 
     // ---------- Study mode ----------
     // Flashcard review. Its progress lives under its own localStorage key, entirely separate
-    // from Save/heart, and the view swaps in place without touching the URL, so term links
-    // are unaffected. The lens does not apply here: a flashcard always reveals both sides.
+    // from Save/heart. It lives at /play/study/ (?src=saved or ?ids=a,b,c pick a deck). The lens
+    // does not apply here: a flashcard always reveals both sides.
 
     loadStudy() {
       // Null-prototype so a slug can never collide with an Object.prototype member.
@@ -1220,7 +1281,9 @@
 
     buildStudyDeck(kind) {
       let list;
-      if (kind === 'learning') {
+      if (kind === 'shared') {
+        list = this.sharedDeck.slice();    // exactly the linked terms, known or not
+      } else if (kind === 'learning') {
         list = this.terms.filter((t) => this.studyStatus(t) === 'learning');
       } else if (kind === 'saved') {
         // Reads the existing Save/heart set (savedSlugs); never writes to it or keeps a second list.
@@ -1240,12 +1303,14 @@
       const count = (pred) => this.terms.filter(pred).length;
       const cats = CATEGORIES.filter((c) => c.id !== 'all' && c.id !== 'saved');
       if (sel.options.length === 0) {
-        sel.innerHTML = '<option value="unknown"></option><option value="learning"></option><option value="saved"></option>'
+        sel.innerHTML = `${this.sharedDeck ? '<option value="shared"></option>' : ''}`
+          + '<option value="unknown"></option><option value="learning"></option><option value="saved"></option>'
           + `<optgroup label="By category">${cats.map((c) => `<option value="cat:${this.escapeHtml(c.id)}"></option>`).join('')}</optgroup>`;
       }
       // Built once; afterwards only the text changes, so refreshing counts never disturbs a
       // select the user is in the middle of using.
       const byValue = (v) => Array.from(sel.options).find((o) => o.value === v);
+      if (this.sharedDeck) byValue('shared').textContent = `Shared deck (${this.sharedDeck.length})`;
       byValue('unknown').textContent = `All terms not yet marked known (${count((t) => this.studyStatus(t) !== 'known')} left)`;
       byValue('learning').textContent = `Still learning only (${count((t) => this.studyStatus(t) === 'learning')})`;
       byValue('saved').textContent = `Saved terms (${count((t) => this.isSaved(t) && this.studyStatus(t) !== 'known')} left)`;
@@ -1361,7 +1426,7 @@
     //   after Undo            -> the definition group (the card comes back already revealed)
     //   session finished      -> the summary heading
     //   empty deck            -> the empty-state heading
-    //   Close                 -> back to the header Study button
+    //   Close                 -> back to the previous page
     // Changing the deck never steals focus from the select the user is using.
     focusStudy(kind) {
       const d = this.dom;
@@ -1373,68 +1438,62 @@
       this.focusStudy(this.studyShowingCard() ? 'card' : 'empty');
     }
 
-    // Back/forward. Study is a full-screen view, so on phones and in the installed PWA the system
-    // Back gesture should leave it rather than leave the site. A history entry is pushed carrying
-    // STATE ONLY (no URL argument, so the hash is never touched and #term= deep links, which
-    // followHashLink() reads, are unaffected). Every way of closing Study pops that
-    // entry again so the stack never grows from repeated open/close.
-    openStudy({ push = true, opener = null } = {}) {
-      if (!this.terms) return;               // data still loading
-      if (this.studyOpen) {
-        this.focusStudyStart();
-        return;
+    // Reads a ?ids= list: unknown IDs are skipped and counted, repeats ignored, 50 cards at most.
+    readSharedDeck(raw) {
+      const ids = [...new Set(raw.split(',').map((v) => v.trim().toLowerCase()).filter(Boolean))];
+      const found = [];
+      let skipped = 0;
+      ids.forEach((id) => {
+        const t = this.terms.find((x) => this.slugify(x.term) === id || (x.aliases || []).some((a) => this.slugify(a) === id));
+        if (!t) skipped += 1;
+        else if (!found.includes(t)) found.push(t);
+      });
+      return { terms: found.slice(0, SHARED_DECK_LIMIT), skipped, over: Math.max(0, found.length - SHARED_DECK_LIMIT) };
+    }
+
+    initStudyPage() {
+      this.studyState = this.loadStudy();
+      this.initStudy();
+      const params = new URLSearchParams(location.search);
+      let note = '';
+      if (params.has('ids')) {
+        const { terms, skipped, over } = this.readSharedDeck(params.get('ids'));
+        const skippedText = skipped ? ` ${skipped} unrecognized ${skipped === 1 ? 'ID was' : 'IDs were'} skipped.` : '';
+        if (terms.length) {
+          this.sharedDeck = terms;
+          this.studyDeckKind = 'shared';
+          note = `Deck from a shared link: ${terms.length} ${terms.length === 1 ? 'term' : 'terms'}.${skippedText}`;
+          if (over) note += ` ${over} more left out: a shared deck holds ${SHARED_DECK_LIMIT} at most.`;
+        } else {
+          note = `Nothing in that link matched a term, so this is the full deck.${skippedText}`;
+        }
+      } else if (params.get('src') === 'saved') {
+        this.studyDeckKind = 'saved';
       }
-      if (this.studyIgnorePops > 0) return;  // a close is still unwinding; the next click will work
-      this.studyForwardEntry = false;
-      if (push) {
-        try { history.pushState({ rxStudy: true }, ''); this.studyPushed = true; } catch (err) { this.studyPushed = false; }
-      } else {
-        this.studyPushed = true;
-      }
+      this.dom.studyDeckNote.textContent = note;
+      this.dom.studyDeckNote.hidden = !note;
+      this.dom.studyNote.hidden = false;
       this.studyOpen = true;
-      this.studyScrollY = window.scrollY;
-      this.studyOpener = opener || this.dom.openStudyBtn;
-      this.searchBoxes.forEach((box) => box.close());
-      this.dom.pageView.hidden = true;
-      this.dom.studyView.hidden = false;
-      this.setDock(false);
-      this.scrollInstant(0);
       this.startStudySession(this.studyDeckKind);
-      this.focusStudyStart();
-      this.announceStudy(this.studyShowingCard() ? this.studyCardAnnouncement() : 'Nothing left to study in this deck.');
+      // Arriving from inside the site, start on the card, as opening Study always did. A direct
+      // visit is left alone so Tab begins at the skip link.
+      let internal = false;
+      try { internal = new URL(document.referrer).origin === location.origin; } catch (err) { /* no referrer */ }
+      if (internal && (document.activeElement === document.body || !document.activeElement)) this.focusStudyStart();
+      const left = this.studyShowingCard() ? this.studyCardAnnouncement() : 'Nothing left to study in this deck.';
+      this.announceStudy(note ? `${note} ${left}` : left);
       trackEvent('study_started');
     }
 
-    closeStudy({ restoreFocus = true, restoreScroll = true, fromPop = false } = {}) {
-      if (!this.studyOpen) return;
-      this.studyOpen = false;
-      if (fromPop) {
-        this.studyPushed = false;          // the browser already popped our entry
-        this.studyForwardEntry = true;
-      } else if (this.studyPushed) {
-        this.studyPushed = false;
-        // Only unwind an entry that is really ours; anything else (e.g. a skip-link hash
-        // navigation made while studying) means the stack moved on and Back must not be hijacked.
-        if (history.state && history.state.rxStudy) {
-          this.studyIgnorePops += 1;
-          setTimeout(() => { this.studyIgnorePops = 0; }, 600);  // safety net if no popstate ever arrives
-          history.back();
-        }
-      }
-      this.resetStudyCardVisuals();
-      this.dom.studyView.hidden = true;
-      this.dom.pageView.hidden = false;
-      if (restoreScroll) this.scrollInstant(this.studyScrollY);
-      if (restoreFocus) {
-        const back = this.studyOpener && this.studyOpener.offsetParent ? this.studyOpener : this.dom.openStudyBtn;
-        back.focus({ preventScroll: true });
-      }
-      this.bindLensObserver();
-    }
-
-    // View swaps jump, they don't glide.
-    scrollInstant(y) {
-      window.scrollTo(0, y);
+    // Close and "Back to dictionary" return to the page you came from, if it was on this site.
+    leaveStudy(fallback) {
+      let back = false;
+      try {
+        const from = new URL(document.referrer);
+        back = from.origin === location.origin && from.pathname !== location.pathname && history.length > 1;
+      } catch (err) { /* no referrer */ }
+      if (back) history.back();
+      else window.location.assign(fallback);
     }
 
     revealStudyCard() {
@@ -1503,10 +1562,9 @@
 
     initStudy() {
       const d = this.dom;
-      d.openStudyBtn.addEventListener('click', () => this.openStudy({ opener: d.openStudyBtn }));
-      d.studyClose.addEventListener('click', () => this.closeStudy());
-      d.studyEmptyBack.addEventListener('click', () => this.closeStudy());
-      d.studySummaryBack.addEventListener('click', () => this.closeStudy());
+      d.studyClose.addEventListener('click', () => this.leaveStudy(`${BASE}play/`));
+      d.studyEmptyBack.addEventListener('click', () => this.leaveStudy(`${BASE}browse/`));
+      d.studySummaryBack.addEventListener('click', () => this.leaveStudy(`${BASE}browse/`));
       d.studyReveal.addEventListener('click', () => this.revealStudyCard());
       d.studyKnownBtn.addEventListener('click', () => this.gradeStudy('known'));
       d.studyLearningBtn.addEventListener('click', () => this.gradeStudy('learning'));
@@ -1524,30 +1582,8 @@
         this.announceStudy(n ? `Deck changed. ${n} ${n === 1 ? 'card' : 'cards'}.` : 'Deck changed. Nothing left to study in this deck.');
       });
       document.addEventListener('keydown', (e) => this.onStudyKeydown(e));
-      window.addEventListener('popstate', (e) => this.onStudyPopState(e));
-      // On Home, the logo while studying means leave Study (elsewhere it simply navigates Home).
-      d.logoHome.addEventListener('click', (e) => {
-        if (!this.studyOpen || PAGE !== 'home') return;
-        e.preventDefault();
-        this.closeStudy({ restoreFocus: false, restoreScroll: false });
-        this.scrollInstant(0);
-      });
       this.initStudySwipe();
       this.renderStudyNote();
-    }
-
-    onStudyPopState(e) {
-      if (this.studyIgnorePops > 0) {
-        this.studyIgnorePops -= 1;
-        // Closing popped back to the older entry: bring its URL in line with the filters on screen.
-        if (PAGE === 'browse') this.syncBrowseUrl();
-        return;
-      }
-      if (this.studyOpen) {
-        this.closeStudy({ fromPop: true });
-      } else if (this.studyForwardEntry && e.state && e.state.rxStudy) {
-        this.openStudy({ push: false });  // Forward after Back: reopen without adding an entry
-      }
     }
 
     // Keys are scoped to the study view (or the bare page when nothing is focused) and step
@@ -1791,7 +1827,6 @@
       if (PAGE === 'browse' && this.app.dom.mainInput) {
         e.preventDefault();
         this.close();
-        if (this.app.studyOpen) this.app.closeStudy({ restoreFocus: false, restoreScroll: false });
         this.app.resetBrowseFilters();
         this.app.browse.query = query;
         this.app.dom.mainInput.value = query;
@@ -1958,6 +1993,7 @@
       app.setData(terms);
     })
     .catch((err) => {
+      app.rejectReady(err);
       const list = document.getElementById('terms-container');
       if (list) list.innerHTML = "<li><p>Couldn't load the dictionary right now. Try refreshing.</p></li>";
       else app.showToast("Couldn't load the dictionary right now. Try refreshing.", true);

@@ -1,13 +1,20 @@
-const CACHE_NAME = 'rxplained-v57';
+const CACHE_NAME = 'rxplained-v58';
 const APP_SHELL = [
   './',
   './browse/',
   './saved/',
   './about/',
+  './play/',
+  './play/redacted/',
+  './play/study/',
+  './play/pitch/',
   './404.html',
   './css/app.css',
   './js/app.js',
+  './js/play-core.js',
+  './js/play.js',
   './data/terms.json',
+  './data/puzzles.json',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

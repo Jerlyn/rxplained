@@ -28,7 +28,7 @@
 <link rel="stylesheet" href="{{base}}css/app.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/fuse.js/7.0.0/fuse.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
-<script defer src="{{base}}js/app.js"></script>
+{{core_script}}<script defer src="{{base}}js/app.js"></script>{{page_script}}
 </head>
 <body data-lens="both">
 <script>try{var l=localStorage.getItem('rx_lens');if(l==='pitch'||l==='reality')document.body.setAttribute('data-lens',l)}catch(e){}</script>
@@ -41,7 +41,6 @@
 <div id="page-view">
 {{content}}
 </div>
-{{study}}
 </main>
 {{footer}}
 {{overlays}}

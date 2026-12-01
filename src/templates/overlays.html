@@ -22,8 +22,25 @@
     <button id="close-submit-modal" type="button" class="modal-close" aria-label="Close dialog">&times;</button>
     <div>
       <h2 id="submit-modal-title">Propose a New Term</h2>
-      <p>Know pharma jargon we missed? Send it in — we read every submission.</p>
+      <p id="submit-modal-intro">Know pharma jargon we missed? Send it in — we read every submission.</p>
     </div>
+    <p id="scenario-warning" class="warn" hidden><strong>Use fictional drugs and anonymized details.</strong> Do not share confidential client or employer material, unreleased claims, or anything under NDA.</p>
+    <form id="scenario-form" class="form" hidden>
+      <input type="hidden" name="_subject" value="RxPlained audit scenario suggestion">
+      <div>
+        <label for="scenario-summary" class="form-label">Scenario summary</label>
+        <textarea id="scenario-summary" name="scenario" rows="3" required placeholder="The mock ad or piece, with a made-up drug" class="field-input"></textarea>
+      </div>
+      <div>
+        <label for="scenario-catch" class="form-label">What a reviewer should catch</label>
+        <textarea id="scenario-catch" name="reviewer_should_catch" rows="2" required placeholder="The problem hiding in it" class="field-input"></textarea>
+      </div>
+      <div>
+        <label for="scenario-source" class="form-label">Source regulation or guidance (optional)</label>
+        <input type="text" id="scenario-source" name="source" placeholder="e.g. 21 CFR 202.1(e)" class="field-input">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Send it in →</button>
+    </form>
     <form id="submit-form" class="form">
       <input type="hidden" name="_subject" value="RxPlained term submission">
       <div>

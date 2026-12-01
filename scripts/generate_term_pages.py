@@ -6,12 +6,14 @@ Builds every HTML page of the site from src/templates/ and data/terms.json:
   browse/index.html     the full list (rendered in the browser by js/app.js)
   saved/index.html      saved terms
   about/index.html      about
+  play/index.html       the Play hub, with redacted/, study/ and pitch/ below it
   404.html              not found / offline fallback
   term/<slug>/index.html one full page per term, readable without JavaScript
   sitemap.xml, robots.txt
 
-The shared <head>, header, footer, dialogs and Study view come from one place
-(src/templates/), so they cannot drift between pages.
+The shared <head>, header, footer and dialogs come from one place (src/templates/),
+so they cannot drift between pages. Run scripts/build-puzzles.mjs first (npm run build
+does): the Home and Play pages read the puzzle count from data/puzzles.json.
 
 Static output only: GitHub Pages serves whatever is committed, so re-run this after
 changing data/terms.json or any template, and commit the result. If a template or this
@@ -31,6 +33,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 TERMS_JSON = ROOT / "data" / "terms.json"
+PUZZLES_JSON = ROOT / "data" / "puzzles.json"
 TEMPLATES = ROOT / "src" / "templates"
 OUTPUT_DIR = ROOT / "term"
 
@@ -130,15 +133,18 @@ def lens(label_id):
 
 
 def render_page(*, page, base, title, description, canonical, content, nav=None,
-                head_extra="", og_description=None, og_image=None, large_card=False):
+                head_extra="", og_description=None, og_image=None, large_card=False,
+                core=False, script=None):
     current = ' aria-current="page"'
+    # The Play link is "page" on the hub and "true" on the games under it.
+    nav_play = current if nav == "play" else ' aria-current="true"' if nav == "play-sub" else ""
     header = fill(template("header"), {
         "base": base,
         "header_search": search_form(base, "header-search", "search-header", "Site search", "Search a term"),
         "nav_browse": current if nav == "browse" else "",
         "nav_saved": current if nav == "saved" else "",
-        # A Play link appears only once /play/ exists.
-        "nav_play": f'<a class="nav-link" href="{base}play/">Play</a>' if (ROOT / "play" / "index.html").exists() else "",
+        "nav_play": nav_play,
+        "nav_study": current if page == "study" else "",
     })
     large = large_card
     return fill(template("layout"), {
@@ -156,7 +162,8 @@ def render_page(*, page, base, title, description, canonical, content, nav=None,
         "header": header,
         "lens_dock": lens("lens-label-dock"),
         "content": content,
-        "study": template("study"),
+        "core_script": f'<script defer src="{base}js/play-core.js"></script>\n' if core else "",
+        "page_script": f'\n<script defer src="{base}js/{script}"></script>' if script else "",
         "footer": fill(template("footer"), {"base": base}),
         "overlays": template("overlays"),
     })
@@ -289,6 +296,9 @@ def build_static_pages(terms):
             f'<p class="shelf-count">{n} <small>terms</small></p></article>'
         )
 
+    puzzles = json.loads(PUZZLES_JSON.read_text(encoding="utf-8"))
+    puzzle_values = {"puzzle_epoch": puzzles["epoch"], "puzzle_total": len(puzzles["puzzles"])}
+
     home_title = "RxPlained — The Pharma Advertising Dictionary"
     home = fill(template("home"), {
         "count": count,
@@ -296,12 +306,35 @@ def build_static_pages(terms):
         "popular": "".join(chips),
         "lens_page": lens("lens-label-page"),
         "shelves": "\n      ".join(shelves),
+        **puzzle_values,
     })
     write(ROOT / "index.html", render_page(
         page="home", base="./", title=home_title,
         description="RxPlained — the pharmaceutical advertising dictionary. Learn the jargon, decode the ads, one term at a time.",
         og_description=f"{count} real terms — decoded, demystified, occasionally roasted.",
-        canonical=f"{BASE_URL}/", content=home, large_card=True))
+        canonical=f"{BASE_URL}/", content=home, large_card=True, core=True))
+
+    write(ROOT / "play" / "index.html", render_page(
+        page="play", base="../", nav="play", title="Play — RxPlained",
+        description="Short games that teach pharma advertising vocabulary: a daily puzzle, study cards and Pitch or Reality?",
+        canonical=f"{BASE_URL}/play/", large_card=True, script="play.js", core=True,
+        content=fill(template("play"), puzzle_values)))
+    write(ROOT / "play" / "redacted" / "index.html", render_page(
+        page="redacted", base="../../", nav="play-sub", title="Redacted — RxPlained",
+        description="A pharma advertising term is blacked out. Read the clue and guess it in six tries. A new puzzle every day.",
+        canonical=f"{BASE_URL}/play/redacted/", large_card=True, script="play.js", core=True,
+        head_extra=f'<link rel="canonical" href="{BASE_URL}/play/redacted/">\n'
+                   '<link rel="preload" href="../../data/puzzles.json" as="fetch" crossorigin>',
+        content=fill(template("redacted"), {"lens_page": lens("lens-label-page")})))
+    write(ROOT / "play" / "pitch" / "index.html", render_page(
+        page="pitch", base="../../", nav="play-sub", title="Pitch or Reality? — RxPlained",
+        description="Five lines a day from the pharma advertising dictionary. Is each one the playful take or the official definition?",
+        canonical=f"{BASE_URL}/play/pitch/", large_card=True, script="play.js", core=True,
+        content=template("pitch")))
+    write(ROOT / "play" / "study" / "index.html", render_page(
+        page="study", base="../../", nav="play-sub", title="Study cards — RxPlained",
+        description="Flashcards for pharma advertising terms: recall first, reveal, then grade yourself.",
+        canonical=f"{BASE_URL}/play/study/", large_card=True, content=template("study")))
 
     write(ROOT / "browse" / "index.html", render_page(
         page="browse", base="../", nav="browse", title="Browse all terms — RxPlained",
@@ -335,6 +368,10 @@ SITEMAP_TEMPLATE = """<?xml version="1.0" encoding="UTF-8"?>
   <url><loc>{base_url}/</loc></url>
   <url><loc>{base_url}/browse/</loc></url>
   <url><loc>{base_url}/about/</loc></url>
+  <url><loc>{base_url}/play/</loc></url>
+  <url><loc>{base_url}/play/redacted/</loc></url>
+  <url><loc>{base_url}/play/pitch/</loc></url>
+  <url><loc>{base_url}/play/study/</loc></url>
 {term_urls}</urlset>
 """
 
@@ -391,7 +428,7 @@ def main():
     write_robots()
 
     print(
-        f"Built Home, Browse, Saved, About, 404 and {len(terms)} term pages "
+        f"Built Home, Browse, Saved, About, Play (4 pages), 404 and {len(terms)} term pages "
         f"(+{len(LEGACY_REDIRECTS)} legacy redirect), plus sitemap.xml and robots.txt"
     )
 

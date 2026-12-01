@@ -3,10 +3,12 @@
   "private": true,
   "description": "RxPlained: the pharmaceutical advertising dictionary (static site).",
   "scripts": {
-    "build": "npm run build:pages && npm run build:css",
+    "build": "npm run build:puzzles && npm run build:pages && npm run build:css",
     "build:pages": "python3 scripts/generate_term_pages.py",
     "build:css": "tailwindcss -i src/styles/main.css -o css/app.css --minify",
-    "watch:css": "tailwindcss -i src/styles/main.css -o css/app.css --watch"
+    "watch:css": "tailwindcss -i src/styles/main.css -o css/app.css --watch",
+    "build:puzzles": "node scripts/build-puzzles.mjs",
+    "test": "node --test tests/redacted.test.mjs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",

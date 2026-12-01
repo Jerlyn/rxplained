@@ -52,13 +52,13 @@
 
     <nav class="primary-nav" aria-label="Primary">
       <a class="nav-link" href="../browse/" aria-current="page">Browse</a>
+      <a class="nav-link" href="../play/">Play</a>
       <a class="nav-link" href="../saved/">Saved <span id="saved-count" class="count-badge">0</span></a>
-      
     </nav>
-    <button id="open-study" type="button" class="btn study-open">
+    <a id="open-study" class="btn study-open" href="../play/study/">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 4h12M4 7h16M5 10h14a1 1 0 011 1v8a1 1 0 01-1 1H5a1 1 0 01-1-1v-8a1 1 0 011-1z"/></svg>
       <span>Study</span>
-    </button>
+    </a>
     <button id="cmd-k-btn" type="button" class="btn header-cmdk" aria-label="Quick search ⌘K">⌘K</button>
     <button id="open-submit" type="button" class="btn btn-accent header-submit" data-open-submit>Submit a term</button>
   </div>
@@ -106,92 +106,6 @@
 </div>
 
 </div>
-<!-- Study mode: an in-page view (not a modal, not a route). Toggled with the hidden attribute.
-     Its title uses role="heading" instead of an h1 element so each page has exactly one h1. -->
-<div id="study-view" class="study" hidden>
-  <div class="study-head">
-    <div>
-      <p id="study-title" class="study-title" role="heading" aria-level="1">Study mode</p>
-      <p>Flip through terms and mark what sticks.</p>
-    </div>
-    <button id="study-close" type="button" aria-label="Close study mode" class="btn"><span aria-hidden="true">&times;</span><span>Close</span></button>
-  </div>
-
-  <div class="panel study-controls">
-    <div>
-      <label for="study-deck" class="form-label">Deck</label>
-      <select id="study-deck" class="field-input select-chevron"></select>
-    </div>
-    <div>
-      <p class="study-stats">
-        <span id="study-known"></span>
-        <span aria-hidden="true" class="study-sep">|</span>
-        <span class="sr-only">, </span>
-        <span id="study-learning"></span>
-      </p>
-      <!-- Deck progress this session. Not focusable and never announced on its own: the live region carries "N cards left". -->
-      <div id="study-progress" role="progressbar" aria-label="Progress through this deck" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" class="progress">
-        <div id="study-progress-fill" class="progress-fill" style="width: 0%"></div>
-      </div>
-    </div>
-  </div>
-
-  <div id="study-live" role="status" aria-live="polite" aria-atomic="true" class="sr-only"></div>
-
-  <article id="study-card" class="study-card panel panel-lg">
-    <div id="study-swipe-badge" aria-hidden="true" class="swipe-badge hidden"></div>
-    <p id="study-position" class="mono-label"></p>
-    <div>
-      <span id="study-category" class="tag"></span>
-      <h2 id="study-term" tabindex="-1"></h2>
-    </div>
-    <div id="study-front">
-      <p>Try defining it in your head first.</p>
-      <button id="study-reveal" type="button" aria-expanded="false" aria-controls="study-definition" class="btn btn-primary">Show definition</button>
-    </div>
-    <div id="study-definition" tabindex="-1" role="group" aria-label="Definition" class="hidden">
-      <div class="study-def">
-        <div class="pane pane-pitch">
-          <span class="pane-label"><span aria-hidden="true">&#127917;</span> The Pitch (Playful)</span>
-          <p id="study-playful"></p>
-        </div>
-        <div class="pane pane-real">
-          <span class="pane-label"><span aria-hidden="true">&#128203;</span> The Reality (Official)</span>
-          <p id="study-real"></p>
-        </div>
-      </div>
-    </div>
-    <div class="actions">
-      <button id="study-learning-btn" type="button" disabled class="btn study-grade">Still learning</button>
-      <button id="study-known-btn" type="button" disabled class="btn btn-primary study-grade">Got it</button>
-      <button id="study-undo" type="button" disabled class="btn btn-ghost"><span aria-hidden="true">&#8617;</span> Undo</button>
-    </div>
-    <p class="study-hint-touch">After you show the definition, swipe right for Got it or left for Still learning. The buttons work too.</p>
-    <p class="study-hint-keys">Keys: Space or Enter shows the definition. Right arrow is Got it, left arrow is Still learning, U is Undo.</p>
-  </article>
-
-  <div id="study-empty" hidden class="panel panel-lg study-center">
-    <h2 id="study-empty-title" tabindex="-1">Nothing left to study here</h2>
-    <p id="study-empty-msg">This deck has no cards right now. Pick another deck above, or go back to the dictionary.</p>
-    <button id="study-empty-back" type="button" class="btn">Back to dictionary</button>
-  </div>
-
-  <div id="study-summary" hidden class="panel panel-lg study-center">
-    <h2 id="study-summary-title" tabindex="-1">Session complete</h2>
-    <div>
-      <p id="study-sum-known"></p>
-      <p id="study-sum-learning"></p>
-    </div>
-    <div class="actions" style="justify-content:center">
-      <button id="study-review-learning" type="button" class="btn btn-primary">Review still-learning terms</button>
-      <button id="study-summary-back" type="button" class="btn">Back to dictionary</button>
-    </div>
-    <button id="study-summary-undo" type="button" class="btn btn-ghost"><span aria-hidden="true">&#8617;</span> Undo last answer</button>
-  </div>
-
-  <p id="study-note" class="study-note">Progress is saved on this device and browser only. Clearing your browser data resets it.<span id="study-note-extra"></span></p>
-</div>
-
 </main>
 <footer class="site-footer">
   <div class="wrap footer-row">
@@ -202,6 +116,7 @@
     <nav class="footer-nav" aria-label="Footer">
       <ul>
         <li><a href="../browse/">Browse</a></li>
+        <li><a href="../play/">Play</a></li>
         <li><button type="button" id="open-submit-footer" data-open-submit>Submit a term</button></li>
         <li><a href="../saved/">Saved</a></li>
         <li><a href="../about/">About</a></li>
@@ -235,8 +150,25 @@
     <button id="close-submit-modal" type="button" class="modal-close" aria-label="Close dialog">&times;</button>
     <div>
       <h2 id="submit-modal-title">Propose a New Term</h2>
-      <p>Know pharma jargon we missed? Send it in — we read every submission.</p>
+      <p id="submit-modal-intro">Know pharma jargon we missed? Send it in — we read every submission.</p>
     </div>
+    <p id="scenario-warning" class="warn" hidden><strong>Use fictional drugs and anonymized details.</strong> Do not share confidential client or employer material, unreleased claims, or anything under NDA.</p>
+    <form id="scenario-form" class="form" hidden>
+      <input type="hidden" name="_subject" value="RxPlained audit scenario suggestion">
+      <div>
+        <label for="scenario-summary" class="form-label">Scenario summary</label>
+        <textarea id="scenario-summary" name="scenario" rows="3" required placeholder="The mock ad or piece, with a made-up drug" class="field-input"></textarea>
+      </div>
+      <div>
+        <label for="scenario-catch" class="form-label">What a reviewer should catch</label>
+        <textarea id="scenario-catch" name="reviewer_should_catch" rows="2" required placeholder="The problem hiding in it" class="field-input"></textarea>
+      </div>
+      <div>
+        <label for="scenario-source" class="form-label">Source regulation or guidance (optional)</label>
+        <input type="text" id="scenario-source" name="source" placeholder="e.g. 21 CFR 202.1(e)" class="field-input">
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Send it in →</button>
+    </form>
     <form id="submit-form" class="form">
       <input type="hidden" name="_subject" value="RxPlained term submission">
       <div>

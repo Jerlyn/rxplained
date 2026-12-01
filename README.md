@@ -8,15 +8,24 @@ The pharmaceutical advertising dictionary — 386 terms from inside the industry
 rxplained/
 ├── src/
 │   ├── styles/main.css     # Stylesheet source (Tailwind CLI input: tokens, components, fonts)
-│   └── templates/          # Shared head/header/footer/dialogs/Study view, plus one body per page
+│   └── templates/          # Shared head/header/footer/dialogs, plus one body per page
 ├── scripts/
-│   └── generate_term_pages.py  # Builds every HTML page, sitemap.xml and robots.txt
+│   ├── generate_term_pages.py  # Builds every HTML page, sitemap.xml and robots.txt
+│   ├── build-puzzles.mjs       # Builds the Redacted puzzles from terms.json
+│   └── puzzle-config.mjs       # Redacted epoch, seed, approved and hand-held puzzles
 ├── js/app.js               # RxPlainedApp: search, combobox, lens, Browse, Saved, Study, dialogs
+├── js/play-core.js         # Game rules and dates (no DOM): used by the browser, tests and build
+├── js/play.js              # Play hub, Redacted, Pitch or Reality?
+├── tests/                  # node --test (npm test)
 ├── data/terms.json      # The 386-term dataset — source of truth
+├── data/puzzles.json       # Built: what Redacted loads
+├── data/puzzle-order.json  # Built and committed: the published puzzle order
+├── puzzle_candidates.md, puzzle_review.md  # Built: pool report and held puzzles
 ├── css/app.css             # Built, minified, committed. Do not edit by hand
 ├── fonts/                  # Self-hosted WOFF2 plus their OFL license files
 ├── index.html              # Built: Home
 ├── browse/ saved/ about/   # Built
+├── play/                   # Built: hub, redacted/, study/, pitch/
 ├── 404.html                # Built: not found, and the offline fallback
 ├── term/                   # Built: one full page per term
 ├── sitemap.xml, robots.txt # Built
@@ -28,11 +37,13 @@ rxplained/
 
 ## Build
 
-The site is vanilla HTML and JavaScript with no framework. There are two build steps, and **both outputs are committed**, so GitHub Pages serves the repository as it is.
+The site is vanilla HTML and JavaScript with no framework. There are three build steps, and **all outputs are committed**, so GitHub Pages serves the repository as it is.
 
 ```
 npm install          # once
-npm run build        # pages, then CSS
+npm run build        # puzzles, then pages, then CSS
+npm test             # scoring, dates, puzzle build, daily lines (Node 20+)
+npm run build:puzzles  # node scripts/build-puzzles.mjs
 npm run build:pages  # python3 scripts/generate_term_pages.py
 npm run build:css    # Tailwind CLI: src/styles/main.css -> css/app.css, minified
 npm run watch:css    # rebuild CSS while editing
@@ -41,7 +52,7 @@ npm run watch:css    # rebuild CSS while editing
 - **Tailwind** is the v4 CLI (`tailwindcss` and `@tailwindcss/cli` 4.3.5), replacing the Play CDN, which Tailwind documents as development-only. `main.css` imports Tailwind with `source(none)` and lists its sources (`src/templates`, `js/app.js`, the generator), so a class name used anywhere else produces no CSS.
 - **Browser floor** for Tailwind v4: Safari 16.4+, Chrome 111+, Firefox 128+. Older browsers get a badly styled page. If they matter, stay on Tailwind 3.4.
 - Run `npm run build` after changing `terms.json`, a template or the generator; run `build:css` after changing `main.css` or a class name in `app.js`. Bump `CACHE_NAME` in `sw.js` for every deploy.
-- Shared header, footer, dialogs and Study view exist once, in `src/templates/`. Never edit a built HTML file.
+- Shared header, footer and dialogs exist once, in `src/templates/`. Never edit a built HTML file.
 - Fuse.js and canvas-confetti still load from public CDNs and are precached.
 
 ## Local preview
@@ -66,10 +77,14 @@ then visit `http://localhost:8000`. (Opening a file with `file://` won't work: `
 | `/term/<slug>/` | One full page per term, readable without JavaScript |
 | `/saved/` | Saved terms (`noindex`) |
 | `/about/` | About |
+| `/play/` | Play hub. `?suggest=scenario` opens the scenario form |
+| `/play/redacted/` | The daily puzzle. `?n=12` opens an unlocked past puzzle |
+| `/play/pitch/` | Pitch or Reality? |
+| `/play/study/` | Study cards. `?src=saved` studies saved terms; `?ids=a,b,c` studies a shared deck |
 | `/404.html` | Not found, and what the service worker shows offline for a page never visited |
 | `/#term=<slug>` | Old deep link. Resolves a term or alias slug, then redirects to `/term/<slug>/?r=1`. Unknown slugs show the "couldn't find that term" toast |
 
-A **Play** link appears in the header automatically once `/play/index.html` exists. Study mode stays reachable from the header until then.
+**Play** is in the header and footer. The header **Study** button goes to `/play/study/`.
 
 ## Search combobox
 
@@ -78,7 +93,7 @@ Both search fields (hero and header) follow the [WAI-ARIA APG combobox pattern](
 - Input: `role="combobox"`, `aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant`. Results: `role="listbox"` with `role="option"`.
 - Down and Up move the active option and **wrap** (the APG also allows stopping at the ends). Alt+Down opens without choosing. Enter opens the active option, or with none sends the query to Browse. Escape closes the list; a second Escape clears the field. Tab and outside clicks close.
 - A polite status region announces the count ("5 matching terms. Use up and down arrows to review."). The active option has an inset outline and an Enter glyph, so it does not rely on color.
-- Ranking is `searchTerms()`, unchanged: term-name substring matches, then alias matches, then Fuse. Eight results are shown.
+- Ranking is `searchTerms()`: term-name substring matches, then alias matches; only if neither hits, Fuse (weights: name 0.6, alias 0.4, each definition 0.2), where a term matched by name always outranks one matched by alias, which outranks one matched only by its definitions. Eight results are shown.
 - On Home the header search appears once the hero search has scrolled away; elsewhere it is always there. At 640px and below it is a second header row (overlaid on Home, so it never shifts the page).
 - `/` focuses whichever search is on screen. Cmd/Ctrl+K opens the palette on every page; on Browse choosing a result opens that row, elsewhere it opens the term page.
 - There is deliberately no rotating placeholder.
@@ -90,7 +105,7 @@ Both search fields (hero and header) follow the [WAI-ARIA APG combobox pattern](
 - Panels sit side by side above 900px in Both and stack below.
 - When the inline row scrolls away, a docked copy (`#lensbar`) appears under the header. **It must stay a sibling of the header, `position: fixed`**: inside an element with `backdrop-filter`, `transform` or `filter` a fixed child becomes relative to it, and focusing it scrolls the page. Its `top` is the measured header height (`--head-h`). It is off when the viewport is 500px tall or less, as is the sticky header.
 - A 450ms flip runs on change only when the visitor has not asked for reduced motion.
-- Study cards ignore the lens: a flashcard reveals both sides.
+- Study cards ignore the lens: a flashcard reveals both sides. Redacted's clue is always The Pitch, whatever the lens; its result panels obey the lens.
 
 ## Fonts and licenses
 
@@ -124,6 +139,14 @@ The paragraphs below are history from before November 2026, when these pages wer
 **The actual deep-link bug, August 2026**: the term lookup itself was never wrong — `checkDeepLink()` always found the correct term. What was wrong was `jumpToTerm()`'s `scrollIntoView()` call, and only on a genuinely cold, first-ever page load (which is exactly what every real shared `/term/<slug>/` link produces, and exactly what none of the in-browser re-testing above happened to cover, since it reused an already-loaded page). `renderTerms()` injects all term cards synchronously, but the Tailwind CDN script generates matching utility CSS for that new content *reactively and asynchronously* — not within the same call — and on a cold cache, Google Fonts can also still be mid-fetch. `scrollIntoView()`, called immediately, computed its target offset against cards that hadn't been styled yet, landing on the wrong scroll position even though the correct element was found and (briefly) highlighted. This is also the root cause of the original "wrong alphabetical neighbor" report from the prior pass: unstyled cards render shorter, so the computed offset systematically undershoots toward whatever's earlier in the (alphabetically sorted) list. Confirmed by reproducing through the actual static-page → redirect → fresh-load path (not just by setting the hash on an already-loaded page, which never showed the bug) for multiple terms, including the two specific ones from both bug reports. Fixed by waiting for `document.fonts.ready` plus two animation frames before scrolling, then verifying after the scroll lands and re-issuing it once if a late layout shift still moved the target — a fixed delay alone wasn't reliable enough in repeated testing. Re-verified through the real redirect path multiple times after the fix, each time first confirming the test tab's scroll actually works (a completely separate, unrelated sandbox quirk surfaced during this investigation: a browser tab that's been through enough automated interactions can stop responding to *any* programmatic scroll, `window.scrollTo()` included — a testing-environment artifact, not anything the app does).
 
 **Homepage had no Open Graph tags at all, August 2026**: `index.html` never got the same treatment as the per-term pages above — it had a plain `<meta name="description">` and nothing else, so LinkedIn (and any other crawler) had no `og:` tags to build a preview card from, hence the "content is blocked" placeholder LinkedIn shows when it can't unfurl a link. Confirmed via `curl` (matching what a non-JS-executing crawler actually sees) that this was a missing-metadata gap, not a `robots.txt` block — `robots.txt` allows everything. Added static `og:`/`twitter:` tags directly to `index.html`'s `<head>`, alongside the existing description tag — no JS injection needed, since it's the same content on every homepage visit. Also created a real 1200×630 social-preview image (`images/og-image.png`) matching the site's actual palette, logo treatment, and headline copy, rather than reusing the square `icon-512.png` the way the per-term pages currently do as a stopgap (see *Known gaps* below) — a square image gets cropped oddly in a wide card layout. Deliberately did not touch `scripts/generate_term_pages.py` or regenerate `term/`, and deliberately did not add the new image to `sw.js`'s offline precache list, since it's never rendered inside the app itself — only ever fetched by crawlers. **Not verified against the live site**: confirming with LinkedIn's Post Inspector (linkedin.com/post-inspector) and forcing a re-crawl to clear any cached "blocked" result has to happen after this deploys — do that once it's live.
+
+## Play hub and Redacted, 1 December 2026
+
+Added `/play/` with Redacted, Pitch or Reality? and Study cards (moved to its own page), a Today section on Home holding Word of the Day and a Daily game card, Copy study link on Saved, and the scenario form. Search: a definition match can no longer outrank a name or alias match, and `510(k)` gained the alias `clearance`, so that word now returns 510(k) alone, as any alias does. `CACHE_NAME` is `rxplained-v58`. Details under *Play*.
+
+- **Measured, mobile Lighthouse** (local gzip server, median of 5, default simulated throttling): Play 100/100/100/100, LCP 0.75s, CLS 0. Redacted Performance 96, others 100, LCP 2.7s simulated and 2.2s with real network throttling, CLS 0.
+- **Verified in Chromium**: keyboard-only games, offline and upgrade from `v57`, axe and text contrast in both themes, reflow at 320px and 400% zoom, text spacing, 44px targets below 1024px.
+- **Not verified**: Safari, Firefox, real phones, any screen reader.
 
 ## Content corrections
 
@@ -244,9 +267,46 @@ Valid `category` values: `Doctor Speak`, `Money Talk`, `Legal Says`, `Behind the
 - **Install prompt** and **consent banner** are unchanged in behavior.
 - **"More from [Category]"** links the next terms alphabetically in the same category. It is not a claim of relatedness.
 
+## Play
+
+Four cards at `/play/`: **Redacted**, **Pitch or Reality?**, **Study cards**, and **Fair Balance Audit**, which is a teaser only (not built). Its "Suggest a scenario" link opens the Submit dialog in a second form (summary, what a reviewer should catch, optional source) under a warning to use fictional drugs and share nothing confidential. It posts to the same Formspree form with its own subject line and sends no analytics event. No streaks, timers, leaderboards, accounts or reminders anywhere.
+
+### Redacted
+
+A term's short name (3 to 8 letters, A to Z) is the answer; the clue is its Pitch with the answer blacked out. Six guesses, typed into an ordinary text field. Any letters of the right length are accepted: there is no dictionary check.
+
+- **Scoring** is two-pass (exact matches first, then misplaced letters, limited by how many remain). Every tile has a letter, a corner glyph and a fill, and each row has a spoken label. Misplaced also has a dashed border. In the dark theme the fills invert, since a navy tile or black bar would vanish.
+- **Hints**: the shelf after guess 2, the Reality (answer, parenthetical and stems removed) after guess 4.
+- **After a game**: both sides, the term page, a plain-text result to copy (glyphs, never emoji squares), and Next puzzle for past ones. A miss does not touch Saved; there is an "Add to Saved" button.
+- **Collection and archive**: "Decoded N of M", where M is the whole pool so the bar never goes backward, and every unlocked puzzle with its status.
+
+**Build** (`scripts/build-puzzles.mjs`). Eligible: the name before ` (`, ` / `, ` & ` or ` vs. ` is one 3 to 8 letter word, the name does not hold several terms, and the entry has no `"nopuzzle": true` (the one optional field the puzzle adds; none has it yet). A puzzle is **held**, not published, if the answer's initials spell out in the Pitch clue or hint (neighbouring words, or capitalized words in order), its first four letters survive, the answer or parenthetical is still visible, or it is listed in `HOLD`. `puzzle_review.md` lists held puzzles with reasons, plus published ones worth a human look. To release one, add its slug to `APPROVED`. At launch: 154 eligible, 15 held, **139 usable**, through 18 April 2027.
+
+**Schedule.** `PUZZLE_EPOCH` is `2026-12-01` and `PUZZLE_SEED` is `rxplained-redacted-v1`, both in `scripts/puzzle-config.mjs`. Puzzle number is whole local calendar days since the epoch plus one, so a new one arrives at the player's own midnight, daylight saving included. After the last one, the page says "You've decoded everything so far"; nothing repeats. `data/puzzle-order.json` records the published order: the first build is a seeded shuffle, and later puzzles are appended, so adding a term never renumbers old ones. **Commit it.** If an edit to `terms.json` would remove or hold a published puzzle, the build stops and says what to do. Editing that term's wording is otherwise safe.
+
+**Spoilers.** A static site cannot hide answers, because the browser needs them to mark letters. Answers and term IDs in `puzzles.json` are base64-encoded only to deter casual spoilers; anyone can decode them, and the dictionary and review files are public. That is also why there is no leaderboard.
+
+### Pitch or Reality?
+
+Five lines a day, chosen from the player's local date, so everyone with the same data and date gets the same five. Each is one whole sentence (6 to 160 characters) from a term's Pitch or Reality, skipping any that contain "playful", "official", "pitch" or "reality". Editing `terms.json` can change the day's lines. Nothing is stored.
+
+### Storage keys
+
+| Key | Holds |
+|---|---|
+| `rx_red_<n>` | Guesses for puzzle n, as a list of words |
+| `rx_decoded` | Term slugs decoded; only ever added to |
+| `rxplained:saved-terms` | Saved terms |
+| `rxplained:study:v1` | Study progress |
+| `rx_lens` | Lens choice |
+
+Every read and write is in try/catch; if the browser refuses storage, the game keeps going in memory for that page.
+
 ## Study mode
 
-A flashcard view for learning terms instead of only looking them up. Open it with the **Study** button in the header (next to Submit a Term). It swaps in place of whatever page you are on: not a modal, not a separate page, and **it never touches the URL**. All of it lives in `js/app.js` (the `// ---------- Study mode ----------` block), `src/templates/study.html`, and the Study rules in `src/styles/main.css`.
+Flashcards for learning terms instead of only looking them up, at `/play/study/` (the header **Study** button). Before 1 December 2026 it was a view that swapped in over any page and never touched the URL, so no older Study links exist. It lives in `js/app.js` (the `// ---------- Study mode ----------` block), `src/templates/study.html`, and the Study rules in `src/styles/main.css`.
+
+**Shared decks.** `?ids=` takes term slugs (an alias slug also works). Repeats are ignored, unknown IDs are skipped and counted, the deck holds 50 at most, and if nothing is valid the full deck loads. Each case says so in a visible note. A shared deck includes terms the visitor has already marked known. **Copy study link** on Saved builds such a link from saved terms (first 50, alphabetically); it carries IDs only.
 
 **Card flow.** The front shows the category, the term, "Try defining it in your head first." and a **Show definition** button. Revealing shows the playful line and the official definition and only then enables **Got it** and **Still learning**. Grading is disabled until reveal on every input path: buttons, keys and swipe. **Undo** reverses the last grade (single step), restoring both the card and its previous stored status.
 
@@ -278,11 +338,11 @@ Keys are `slugify(term)`. Every read and write is wrapped in try/catch: unavaila
 **Accessibility decisions** (verified numbers are in the Accessibility section below).
 - **Grade confirmations also show a toast** ("Marked as known", "Marked for review", "Undone last response"), using the same toast component as Copy Dose Link. For Study it runs in a *silent* mode: `aria-hidden`, no `role`, and `pointer-events: none`, so a screen reader hears the live region only once, and the toast (fixed to the bottom of the screen) can never intercept a tap on a grading button it happens to sit over. One Study toast at a time (a new one replaces the last instead of stacking during rapid grading), 1.8 seconds. Regular toasts (Save, Copy link, errors) are unchanged and still announce.
 - Announcements go through one polite live region (`#study-live`). It is cleared and re-filled on a short timer so an identical message (the same card text twice) still announces.
-- Focus is deliberate and predictable: a new card focuses the term heading (`tabindex="-1"`); reveal and Undo focus the definition group; the summary and empty state focus their headings; **Close returns focus to the Study button** and restores the dictionary scroll position; changing the deck select never steals focus from the select.
+- Focus is deliberate and predictable: a new card focuses the term heading (`tabindex="-1"`); reveal and Undo focus the definition group; the summary and empty state focus their headings; **Close, Escape and Back to dictionary return to the previous page** (a direct visit goes to Play or Browse); changing the deck select never steals focus from the select.
 - Reveal uses real disclosure semantics (`aria-expanded` and `aria-controls` on the button, content hidden with `display: none`). The handoff assumed an "existing expand pattern" to match; that was removed in the dual-pane redesign (both sides of every term are always visible), so the disclosure was built fresh. Building it fresh is not a reason to skip checking it, so it was verified directly: **PASS**. Collapsed: `aria-expanded="false"`, `aria-controls` resolves to an existing element, that element is not rendered. Expanded (by Space as well as by click): `aria-expanded="true"`, region rendered as `role="group"` named "Definition", focus moved onto it, "Definition revealed." announced, grading enabled. Next card resets to collapsed and Undo restores expanded. One honest nuance: once expanded, the reveal button itself is removed from view, so `aria-expanded="true"` is set correctly but nobody can perceive it on the control; the focus move and the live-region message carry the change instead. Checked by reading DOM attributes and computed display, not with a screen reader.
-- **Escape closes Study mode** (added September 2026, after user-facing feedback), restoring focus to the Study button the same as clicking Close. It is checked last in the existing Escape chain, so a real dialog (Submit or Cmd+K) open on top of Study still eats Escape first and only closes itself.
+- **Escape leaves Study**, the same as Close. It is checked last in the Escape chain, so a real dialog (Submit or Cmd+K) open on top still eats Escape first.
+- **Focus on arrival**: following a link to Study from inside the site starts on the card's term; a direct visit leaves focus at the top so Tab begins at the skip link.
 - **Undo** is styled as a plain-text ghost control (`↩ Undo`, no fill or border) rather than a third button matching Got it and Still learning, so it doesn't compete with the two grading actions (added September 2026, same feedback pass). Its position and the `u` key are unchanged; only the visual weight changed. Computed at 7.22:1 against the worst-case card background, so it stays clearly legible while looking secondary.
-- **Back closes Study.** Opening pushes one history entry carrying state only (`history.pushState({rxStudy: true}, '')`, no URL argument), so the address bar and hash never change and `#term=` deep links, which `checkDeepLink()` reads once on load, are untouched. The system Back gesture (and the installed PWA's Back) pops that entry and closes Study; Forward after that reopens it. Every other way out (Close, Escape, Back to dictionary, the logo, picking a term from Cmd+K) pops the same entry, so repeated open/close never grows the stack (checked: five cycles, still one entry). If something else navigated while Study was open (for example the skip link), the entry on top is no longer ours and Close leaves it alone rather than hijacking Back. Edge: a second Study click made within a fraction of a second of a close is ignored while that close unwinds; clicking again works.
 
 **Known limits** (documented, not fixed in this phase).
 - Progress is per device and per browser and is lost when site data is cleared. The view says so in plain words. Export/import would be a possible later addition.
@@ -295,7 +355,7 @@ Written against the repo as it is, so future handoff prompts can start from fact
 
 **Styling stack.** Tailwind v4 CLI over `src/styles/main.css`. Most styling is component classes there (`.card`, `.pane`, `.row`, `.btn` and so on) driven by CSS variables; utilities are used sparingly (`hidden`, `sr-only`).
 
-**Header, left to right**: logo, search (second row at 640px and below), nav pill (Browse; Saved with count; Play only if `/play/` exists), Study, ⌘K and Submit a term (both from 900px). The wordmark shows from 761px.
+**Header, left to right**: logo, search (second row at 640px and below), nav pill (Browse, Play, Saved with count), Study, ⌘K and Submit a term (both from 900px). The wordmark shows from 761px.
 
 **Browser storage.** `localStorage` only:
 
@@ -304,10 +364,10 @@ Written against the repo as it is, so future handoff prompts can start from fact
 | `rxplained:saved-terms` | JSON array of term slugs |
 | `rxplained:study:v1` | `{ "<slug>": { "status": "known" \| "learning", "updatedAt": <ms> } }` |
 | `rx_lens` | `"pitch"`, `"both"` or `"reality"` |
+| `rx_red_<n>` | JSON array of guesses for Redacted puzzle n |
+| `rx_decoded` | JSON array of decoded term slugs |
 | `rxplained:analytics-consent` | `"granted"` or `"denied"` |
 | `rxplained:install-dismissed` | `"1"` once dismissed |
-
-While Study is open the current history entry carries `{ rxStudy: true }`.
 
 **Service worker.** Registered by `registerServiceWorker()` in `js/app.js` on every page. Cache-first for the app shell and data. Install fetches with `cache: 'reload'` so a new version never precaches stale files; navigations ignore the query string; a page not yet cached is revalidated with the server; offline and unvisited shows `404.html`. After a deploy, the first visit still shows the old copy and the next one the new.
 
@@ -342,7 +402,7 @@ Rules axe cannot check, so they are tested with real key presses.
 - **Filters keep focus**: Browse pills and letters are updated in place, and a shorter result list does not move the scroll position. Removing a saved term moves focus to the neighbor or the empty state.
 - **Docked lens bar**: if it hides while holding focus, focus moves to the matching inline button.
 - **Route changes**: arriving from another page of the site focuses the page's `h1` (`tabindex="-1"`). A first visit or reload does not, so Tab still starts at the skip link.
-- **One `h1` per page.** The Study title is a `role="heading" aria-level="1"` element, not an `h1`.
+- **One `h1` per page**, Study included.
 - Focus ring: 3px, offset 3px, purple on light and teal on dark. Inside `content-visibility` rows it is drawn inset, because those rows clip outside their box.
 
 ## Analytics

@@ -74,8 +74,8 @@
   {
     "term": "Clinical Trial Phases (I\u2013IV)",
     "category": "Doctor Speak",
-    "playful": "The four-round audition a drug survives before it's allowed on TV. Phase I: does it kill anyone? Phase II: does it work, a little? Phase III: does it work, a lot, on lots of people? Phase IV: does it still behave once it's out in the wild?",
-    "real": "Phase I tests safety in small groups; Phase II tests safety/efficacy in medium groups; Phase III tests efficacy at scale (300\u20133,000 patients) and typically precedes FDA submission; Phase IV monitors real-world safety after launch."
+    "playful": "The audition a drug goes through, round by round. Phase I: does it kill anyone? Phase II: does it work, a little? Phase III: does it work, a lot, on lots of people? Get through those three and it can go to the FDA for approval. Phase IV comes after the yes: does it still behave once it's out in the wild?",
+    "real": "Phase I tests safety in small groups; Phase II tests safety/efficacy in medium groups; Phase III tests efficacy at scale (300 to 3,000 patients) and typically precedes FDA submission. All three come before approval (21 CFR 312.21). Phase IV follows approval, monitoring real-world safety and gathering more on risks, benefits, and optimal use (21 CFR 312.85)."
   },
   {
     "term": "505(b)(2)",
@@ -404,13 +404,13 @@
   {
     "term": "EMA (European Medicines Agency)",
     "category": "Legal Says",
-    "playful": "The FDA's counterpart across the pond \u2014 same job, different accent, different flag on the letterhead.",
-    "real": "The European Union's regulatory agency for evaluating and approving medicines, equivalent to the FDA."
+    "playful": "The FDA's counterpart across the pond, with one big difference: the EMA weighs the evidence and recommends, and for centrally authorized medicines the European Commission makes it official.",
+    "real": "The European Union agency that scientifically evaluates medicines and recommends whether they should be marketed. It does not authorize them itself: for centrally authorized products, the European Commission grants the marketing authorization based on EMA's recommendation, while national authorities in the Member States handle nationally authorized products."
   },
   {
     "term": "FDA (Food and Drug Administration)",
     "category": "Legal Says",
-    "playful": "The referee of American healthcare \u2014 decides what drugs, food, and devices are safe enough to reach you, and throws the flag when an ad oversells.",
+    "playful": "The referee of American healthcare. Reviews new drugs before they're sold, approves or clears many medical devices, keeps watch on food safety (without pre-approving your groceries), and throws the flag when a prescription drug ad oversells.",
     "real": "A U.S. federal agency responsible for regulating and supervising food safety, pharmaceuticals, vaccines, medical devices, and more."
   },
   {
@@ -1419,7 +1419,7 @@
     "term": "Sub-Part E",
     "category": "Legal Says",
     "playful": "The FDA's fast lane for drugs targeting serious, life-threatening conditions with no good treatment options yet. Speed matters more when the alternative is nothing at all.",
-    "real": "Shorthand for FDA's accelerated approval rules for serious or life-threatening illnesses. For drugs the rules sit in 21 CFR Part 314 Subpart H; for biological products they sit in 21 CFR Part 601 Subpart E. Products approved this way carry additional promotional-material submission requirements (see Binder Submission)."
+    "real": "Shorthand for FDA's accelerated approval rules for serious or life-threatening illnesses. For drugs the rules sit in 21 CFR Part 314 Subpart H; for biological products they sit in 21 CFR Part 601 Subpart E. Products approved this way carry additional promotional-material submission requirements (see Binder Submission). Not to be confused with 21 CFR Part 312 Subpart E, a different rule for speeding drugs intended to treat life-threatening and severely debilitating illnesses while they are still investigational (the IND stage)."
   },
   {
     "term": "Submission Systems",
@@ -1886,8 +1886,8 @@
   {
     "term": "Human Factors Testing",
     "category": "Legal Says",
-    "playful": "Watching real people try to use a drug's delivery device \u2014 an injector pen, an inhaler \u2014 before it's approved, to make sure ordinary users won't mess it up in ways that matter.",
-    "real": "FDA-required usability testing evaluating how real users interact with a drug delivery device, used to identify and reduce use-related errors before approval."
+    "playful": "Watching real people try to use a drug's delivery device (an injector pen, an inhaler) before it's approved or cleared, to make sure ordinary users won't mess it up in ways that matter.",
+    "real": "FDA-required usability testing evaluating how real users interact with a drug delivery device, used to identify and reduce use-related errors before approval or clearance."
   },
   {
     "term": "New Molecular Entity (NME / NCE)",
@@ -1910,14 +1910,14 @@
   {
     "term": "Warning Letter & Untitled Letter",
     "category": "Legal Says",
-    "playful": "OPDP's two levels of 'we need to talk.' An Untitled Letter is the quieter version \u2014 a heads-up about a violation. A Warning Letter is the serious one, reserved for violations significant enough to demand immediate correction.",
-    "real": "Both are official OPDP enforcement correspondence. An Untitled Letter cites a violation without requesting immediate public response. A Warning Letter cites a more serious violation and requires prompt corrective action."
+    "playful": "FDA's two levels of 'we need to talk,' and OPDP sends both over prescription drug promotion. An Untitled Letter is the quieter version: a heads-up about a violation, with a request to fix it and write back. A Warning Letter is the serious one: correct it promptly and properly, or enforcement may follow.",
+    "real": "FDA enforcement correspondence about violations, issued by offices across the agency, including OPDP for prescription drug promotion and CBER for biologics. An Untitled Letter cites violations that do not meet the threshold of regulatory significance for a Warning Letter; it asks for correction and requests, rather than requires, a written response. A Warning Letter is issued for violations of regulatory significance, meaning those that may lead to enforcement action if not promptly and adequately corrected."
   },
   {
     "term": "Withdrawal (Product Recall)",
     "category": "Legal Says",
-    "playful": "When a drug gets pulled from the market \u2014 sometimes the company's own choice, sometimes the FDA's, but either way, it's not on shelves anymore.",
-    "real": "The voluntary or FDA-mandated removal of a drug product from the market, typically due to safety concerns identified after approval."
+    "playful": "When a drug gets pulled from the market. A recall is generally the company's move, on its own or because the FDA asked. The FDA can also move to withdraw the approval itself. Either way, something is coming off the shelves.",
+    "real": "The removal of a drug product from the market, typically due to safety concerns identified after approval. Drug recalls are generally voluntary actions by the company, taken on its own initiative or at FDA's request (21 CFR Part 7). Separately, FDA can withdraw a drug's approval after notice and an opportunity for a hearing (21 CFR 314.150). FDA has authority to order recalls of certain other products, including devices (21 CFR Part 810), human tissue products (21 CFR 1271.440), food, and cosmetics."
   },
   {
     "term": "Authorized Generic",

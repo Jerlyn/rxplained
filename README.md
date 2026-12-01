@@ -127,6 +127,20 @@ The paragraphs below are history from before November 2026, when these pages wer
 
 ## Content corrections
 
+**1 December 2026: ten entries from the regulatory audit.** Only changes that could be sourced to eCFR, FDA.gov or the EMA were applied; `playful` and/or `real` only. The commit message lists every source URL. `CACHE_NAME` is `rxplained-v57`.
+
+- `CDER & CBER`: CDER also regulates therapeutic biologics such as monoclonal antibodies.
+- `Sub-Part E`: distinguishes 21 CFR Part 312 Subpart E (IND stage) from accelerated approval.
+- `Clinical Trial Phases (I–IV)`: Phases I to III precede approval, Phase IV follows; the "allowed on TV" claim is gone.
+- `EMA`: it evaluates and recommends; the European Commission authorizes centrally authorized medicines.
+- `Warning Letter & Untitled Letter`: not only OPDP's; an Untitled Letter does request a written response.
+- `Withdrawal (Product Recall)`: no more "FDA-mandated"; drug recalls are generally voluntary, approval withdrawal is separate, and order authority is named only for the products sourced.
+- `510(k)`: adds that device promotion is not OPDP's, and points to CDRH.
+- `PMA`: a Humanitarian Device Exemption is also "approved".
+- `Human Factors Testing`: "approved or cleared". `FDA`: playful line no longer implies FDA pre-approves food or polices all advertising.
+
+Left as is: the words "FDA-required" in `Human Factors Testing` (not verified either way), and audit items outside this list. FTC's share of device advertising oversight is not mentioned in the `510(k)` sentence.
+
 **1 December 2026: `2253 Submission`, `Binder Submission`, `Sub-Part E`.** All three carried regulatory inaccuracies from a source glossary (a permission slip filed before airing; a "literal binder" with "no PDF shortcuts"; Subpart E as a designation). `playful` and `real` were replaced; slugs, categories, aliases and sponsor fields are unchanged. The same edits were made in `terms.json` and the two unused `terms_master_v2.json` / `v3.json` snapshots. Sources, read 1 December 2026:
 
 - 21 CFR 314.81(b)(3)(i): promotional materials are submitted at first dissemination or publication, with Form FDA-2253 ([FDA CBER page](https://www.fda.gov/vaccines-blood-biologics/advertising-labeling-biologics/submitting-biologics-advertising-promotional-labeling), marked current as of March 2018).

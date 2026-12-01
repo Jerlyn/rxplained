@@ -74,8 +74,8 @@
   {
     "term": "Clinical Trial Phases (I\u2013IV)",
     "category": "Doctor Speak",
-    "playful": "The four-round audition a drug survives before it's allowed on TV. Phase I: does it kill anyone? Phase II: does it work, a little? Phase III: does it work, a lot, on lots of people? Phase IV: does it still behave once it's out in the wild?",
-    "real": "Phase I tests safety in small groups; Phase II tests safety/efficacy in medium groups; Phase III tests efficacy at scale (300\u20133,000 patients) and typically precedes FDA submission; Phase IV monitors real-world safety after launch."
+    "playful": "The audition a drug goes through, round by round. Phase I: does it kill anyone? Phase II: does it work, a little? Phase III: does it work, a lot, on lots of people? Get through those three and it can go to the FDA for approval. Phase IV comes after the yes: does it still behave once it's out in the wild?",
+    "real": "Phase I tests safety in small groups; Phase II tests safety/efficacy in medium groups; Phase III tests efficacy at scale (300 to 3,000 patients) and typically precedes FDA submission. All three come before approval (21 CFR 312.21). Phase IV follows approval, monitoring real-world safety and gathering more on risks, benefits, and optimal use (21 CFR 312.85)."
   },
   {
     "term": "505(b)(2)",
@@ -404,13 +404,13 @@
   {
     "term": "EMA (European Medicines Agency)",
     "category": "Legal Says",
-    "playful": "The FDA's counterpart across the pond \u2014 same job, different accent, different flag on the letterhead.",
-    "real": "The European Union's regulatory agency for evaluating and approving medicines, equivalent to the FDA."
+    "playful": "The FDA's counterpart across the pond, with one big difference: the EMA weighs the evidence and recommends, and for centrally authorized medicines the European Commission makes it official.",
+    "real": "The European Union agency that scientifically evaluates medicines and recommends whether they should be marketed. It does not authorize them itself: for centrally authorized products, the European Commission grants the marketing authorization based on EMA's recommendation, while national authorities in the Member States handle nationally authorized products."
   },
   {
     "term": "FDA (Food and Drug Administration)",
     "category": "Legal Says",
-    "playful": "The referee of American healthcare \u2014 decides what drugs, food, and devices are safe enough to reach you, and throws the flag when an ad oversells.",
+    "playful": "The referee of American healthcare. Reviews new drugs before they're sold, approves or clears many medical devices, keeps watch on food safety (without pre-approving your groceries), and throws the flag when a prescription drug ad oversells.",
     "real": "A U.S. federal agency responsible for regulating and supervising food safety, pharmaceuticals, vaccines, medical devices, and more."
   },
   {
@@ -1419,7 +1419,7 @@
     "term": "Sub-Part E",
     "category": "Legal Says",
     "playful": "The FDA's fast lane for drugs targeting serious, life-threatening conditions with no good treatment options yet. Speed matters more when the alternative is nothing at all.",
-    "real": "Shorthand for FDA's accelerated approval rules for serious or life-threatening illnesses. For drugs the rules sit in 21 CFR Part 314 Subpart H; for biological products they sit in 21 CFR Part 601 Subpart E. Products approved this way carry additional promotional-material submission requirements (see Binder Submission)."
+    "real": "Shorthand for FDA's accelerated approval rules for serious or life-threatening illnesses. For drugs the rules sit in 21 CFR Part 314 Subpart H; for biological products they sit in 21 CFR Part 601 Subpart E. Products approved this way carry additional promotional-material submission requirements (see Binder Submission). Not to be confused with 21 CFR Part 312 Subpart E, a different rule for speeding drugs intended to treat life-threatening and severely debilitating illnesses while they are still investigational (the IND stage)."
   },
   {
     "term": "Submission Systems",

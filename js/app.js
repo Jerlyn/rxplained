@@ -1810,6 +1810,17 @@
     return found ? found.label : catId;
   }
 
+  // Registered independently of the (async) data load: the `load` event may well have already
+  // fired by the time this runs, and a listener attached after that point would never fire.
+  // BASE points at the site root, so the worker's scope covers every page from any depth.
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    const register = () => navigator.serviceWorker.register(`${BASE}sw.js`).catch((err) => console.warn('SW registration failed', err));
+    if (document.readyState === 'complete') register();
+    else window.addEventListener('load', register);
+  }
+  registerServiceWorker();
+
   // Shows the cookie-consent banner if no prior choice is stored, loads GA on accept, and
   // never shows again once a choice (either way) has been made. Returns a Promise that
   // resolves once the consent question has been answered (or was already answered in a

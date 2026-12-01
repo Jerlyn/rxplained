@@ -104,6 +104,7 @@ Replaced the Tailwind CDN with a committed CSS build, self-hosted the fonts, spl
 - **CSS swap alone**, before the redesign: pixel differences against the CDN at 1280 and 390 were 0 to 5.8% per screen after three compatibility rules; what remained was 1 to 2px from v4's unitless line heights.
 - **Verified in Chromium with real key presses**: Tab and Shift+Tab never hide focus under the header, docked bar or consent banner; combobox, lens, old links (every term page and alias), filters, Save, Submit, Cmd+K, `/`, Study, Shuffle and chips; upgrade from the v53 service worker and offline use; axe 0 violations and computed text contrast in both themes at 1280 and 390; no horizontal scroll from 320px (and at 320×256, the 400% zoom equivalent); text-spacing override; targets 44px below 1024px.
 - **Not verified**: Safari, Firefox, real phones, any screen reader, and the live site after deploy.
+- **Fixed 1 December 2026**: this release dropped the service worker registration, so new visitors had no offline support or cache. The checks above only upgraded a browser that already had the v53 worker, which updates itself, and so missed it. Restored in `v56`. **Any service worker change must be tested from a fresh profile as well as by upgrade.**
 - **Term data was not touched.** The wireframe shows a source line on each term page; the data has no source field, so there is none.
 
 ## Per-term pages & social sharing
@@ -294,7 +295,7 @@ Written against the repo as it is, so future handoff prompts can start from fact
 
 While Study is open the current history entry carries `{ rxStudy: true }`.
 
-**Service worker.** Cache-first for the app shell and data. Install fetches with `cache: 'reload'` so a new version never precaches stale files; navigations ignore the query string; a page not yet cached is revalidated with the server; offline and unvisited shows `404.html`. After a deploy, the first visit still shows the old copy and the next one the new.
+**Service worker.** Registered by `registerServiceWorker()` in `js/app.js` on every page. Cache-first for the app shell and data. Install fetches with `cache: 'reload'` so a new version never precaches stale files; navigations ignore the query string; a page not yet cached is revalidated with the server; offline and unvisited shows `404.html`. After a deploy, the first visit still shows the old copy and the next one the new.
 
 ## Color tokens
 

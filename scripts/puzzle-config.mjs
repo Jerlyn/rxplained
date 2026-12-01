@@ -7,10 +7,10 @@ export const PUZZLE_EPOCH = '2026-12-01';
 // Orders the puzzles the first time they are built (and any batch added later).
 export const PUZZLE_SEED = 'rxplained-redacted-v1';
 
-// Term slugs from puzzle_review.md that a person has read and cleared for publication.
+// Term slugs from private/puzzle_review.md that a person has read and cleared for publication.
 export const APPROVED = [];
 
-// Held by a person: leaks the automatic checks cannot see. slug: reason (shown in puzzle_review.md).
+// Held by a person: leaks the automatic checks cannot see. slug: reason (shown in private/puzzle_review.md).
 export const HOLD = {
   phrma: 'Hint 2 gives the full organization name, whose letters make up the answer in a way the initials check cannot see.',
   'rwe-real-world-evidence': 'Hint 2 contains every word of the expansion.',

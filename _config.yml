@@ -1,0 +1,6 @@
+# GitHub Pages builds this branch with Jekyll. These folders stay in the repository but are not
+# served on the site: they name Redacted answers, held puzzles or the reasons for holding them.
+exclude:
+  - scripts
+  - tests
+  - private

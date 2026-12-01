@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import core from '../js/play-core.js';
-import { candidate, derive, slugify, spelledOut } from '../scripts/build-puzzles.mjs';
+import { candidate, contentWords, derive, expansionsShown, hideExpansion, sameStem, slugify, spelledOut } from '../scripts/build-puzzles.mjs';
+import { deal, measure } from '../scripts/deal.mjs';
 
 const root = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
@@ -152,13 +153,17 @@ test('published puzzles: schema, numbering, no flagged entry, no visible answer'
     assert.equal(at, term.playful.length);
   });
 });
-test('two builds produce identical output', () => {
-  const files = ['data/puzzles.json', 'data/puzzle-order.json', 'puzzle_candidates.md', 'puzzle_review.md'];
+test('two builds produce identical output, and dealing the schedule again changes nothing', () => {
+  const files = ['data/puzzles.json', 'data/puzzle-order.json', 'private/puzzle_candidates.md', 'private/puzzle_review.md'];
+  const build = (tz, ...args) => execFileSync(process.execPath, ['scripts/build-puzzles.mjs', ...args], { cwd: root, env: { ...process.env, TZ: tz } });
+  const committed = ['data/puzzles.json', 'data/puzzle-order.json'].map(read);
+  build('UTC');                                   // private/ does not exist in a fresh clone
+  assert.deepEqual(['data/puzzles.json', 'data/puzzle-order.json'].map(read), committed, 'committed data is stale');
   const hash = () => files.map((f) => createHash('sha256').update(read(f)).digest('hex'));
   const before = hash();
-  for (let i = 0; i < 2; i++) {
-    execFileSync(process.execPath, ['scripts/build-puzzles.mjs'], { cwd: root, env: { ...process.env, TZ: i ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago' } });
-    assert.deepEqual(hash(), before);
+  for (const run of [['Pacific/Pago_Pago'], ['Pacific/Kiritimati'], ['UTC', '--redeal-after=2'], ['UTC', '--redeal-after=2']]) {
+    build(...run);
+    assert.deepEqual(hash(), before, run.join(' '));
   }
 });
 test('seeded shuffle', () => {
@@ -166,6 +171,131 @@ test('seeded shuffle', () => {
   assert.deepEqual(core.seededShuffle(list, 'a'), core.seededShuffle(list, 'a'));
   assert.notDeepEqual(core.seededShuffle(list, 'a'), core.seededShuffle(list, 'b'));
   assert.deepEqual(core.seededShuffle(list, 'a').sort((x, y) => x - y), list);
+});
+
+// ---------- Leak rules ----------
+const term = (name) => terms.find((t) => t.term === name);
+const puzzleFor = (answer) => derive(terms).eligible.find((p) => p.answer === answer);
+const entry = (name, playful, real) => derive([{ term: name, playful, real, category: 'Behind the Ad' }]).eligible[0];
+const R = core.REDACT;
+
+test('stems: first five letters; shorter words only as themselves or a plural', () => {
+  for (const [a, b] of [['evidence', 'Evidence'], ['triggered', 'Trigger'], ['market', 'Marketing'], ['drugs', 'Drug'], ['costs', 'Cost'], ['patient’s', 'Patient']]) assert.ok(sameStem(a, b), `${a}/${b}`);
+  for (const [a, b] of [['really', 'Real'], ['enacted', 'Act'], ['representative', 'Rep'], ['word', 'World']]) assert.ok(!sameStem(a, b), `${a}/${b}`);
+  assert.deepEqual(contentWords('Instructions for Use'), ['Instructions', 'Use']);
+  assert.deepEqual(contentWords('Over-the-Counter'), ['Over', 'Counter']);
+  assert.deepEqual(contentWords('Value. Access. Pricing.'), ['Value', 'Access', 'Pricing']);
+});
+test('RWE: every expansion word is in the Reality, so it is caught, and it stays held', () => {
+  const t = term('RWE (Real World Evidence)');
+  assert.deepEqual(expansionsShown(t.real, ['Real World Evidence']), ['Real World Evidence']);
+  const p = puzzleFor('RWE');
+  assert.deepEqual(expansionsShown(p.hint, ['Real World Evidence']), []);
+  assert.ok(p.reasons.some((r) => r.startsWith('Held by hand')));
+  assert.ok(!data.puzzles.some((x) => decode(x.answer) === 'RWE'));
+});
+test('TPS: the leading "The" counts as an initial', () => {
+  assert.equal(spelledOut(term('TPS (Tumor Proportion Score)').playful, 'TPS'), 'The percentage score');
+  assert.ok(puzzleFor('TPS').reasons.some((r) => r.startsWith('Pitch clue: initials')));
+  // and little words may still be skipped
+  assert.ok(spelledOut('A list of target pages for sale.', 'TPS'));
+  assert.ok(spelledOut('Response Evaluation Criteria In Solid Tumors', 'RECIST'));
+});
+test('a clean case is left alone', () => {
+  const p = entry('QZX (Quiet Zebra Xylophone)', 'A noisy animal that never plays.', 'A made-up entry used only to check that nothing is hidden here.');
+  assert.deepEqual([p.reasons, p.hint, p.shown], [[], p.plain, []]);
+  // two of three words is not all of them
+  assert.deepEqual(hideExpansion('The world has plenty of evidence for this claim.', ['Real World Evidence']).shown, []);
+});
+test('a Reality that holds every expansion word gets them hidden', () => {
+  const p = entry('QZX (Quiet Zebra Xylophone)', 'Nothing to see.', 'An instrument kept quietly beside the zebra enclosure, where xylophones are rarely heard by anyone.');
+  assert.deepEqual(p.reasons, []);
+  assert.equal(p.hint, `An instrument kept ${R} beside the ${R} enclosure, where ${R} are rarely heard by anyone.`);
+  const nda = puzzleFor('NDA');
+  assert.deepEqual(nda.reasons, []);
+  assert.equal(nda.hint, `The formal ${R} submitted to the FDA requesting approval to market a ${R} in the United States.`);
+});
+test('held: too many bars, too few words left, or every word in the Pitch', () => {
+  const bars = entry('QZX (Quiet Zebra Xylophone)', 'Nothing to see.', 'Quiet days, a zebra, one xylophone and then quiet again for the rest of the week.');
+  assert.ok(bars.reasons.some((r) => /4 bars/.test(r)), bars.reasons);
+  const thin = entry('QZX (Quiet Zebra Xylophone)', 'Nothing to see.', 'A quiet zebra with a xylophone.');
+  assert.ok(thin.reasons.some((r) => /3 readable words/.test(r)), thin.reasons);
+  const pitch = entry('QZX (Quiet Zebra Xylophone)', 'The zebra plays its xylophone quietly.', 'A made-up entry used only in this test.');
+  assert.ok(pitch.reasons.includes('Pitch clue: every word of "Quiet Zebra Xylophone" appears'), pitch.reasons);
+  for (const answer of ['EHR', 'EMA', 'MLR', 'TRAE', 'PHQ']) assert.ok(puzzleFor(answer).reasons.length, answer);
+});
+test('hiding words never releases a puzzle the other checks hold', () => {
+  for (const answer of ['DTC', 'MBC', 'PBM', 'TPP']) assert.ok(puzzleFor(answer).reasons.some((r) => /initials/.test(r)), answer);
+});
+test('no published puzzle shows every expansion word, in clue or hint', () => {
+  const bySlug = new Map(derive(terms).eligible.map((p) => [p.slug, p]));
+  for (const x of data.puzzles) {
+    const names = (bySlug.get(decode(x.termId)).name.match(/\([^()]*\)/g) || []).map((n) => n.slice(1, -1));
+    assert.deepEqual([...expansionsShown(x.clue, names), ...expansionsShown(x.hint, names)], [], `#${x.number}`);
+  }
+});
+
+// ---------- Schedule ----------
+test('puzzles #1 and #2 have not changed', () => {
+  const hash = (p) => createHash('sha256').update(JSON.stringify(p)).digest('hex');
+  assert.equal(hash(data.puzzles[0]), '5122ae33ebe0789cf3fd78cc26e6482c1be23419430842f1b81521982147aff9');
+  assert.equal(hash(data.puzzles[1]), '53d2da34bc5c947438993b8825f976fb85df40e17ceac93dcc8ad2b656bafc5c');
+});
+test('the published schedule is spread out until the longer answers run out', () => {
+  const letters = data.puzzles.map((p) => decode(p.answer).length);
+  const m = measure(letters);
+  assert.deepEqual(m.longRuns, []);
+  assert.equal(m.longDays.length, letters.filter((n) => n >= 5).length);
+  // every window that can still hold two of the remaining long answers does
+  assert.ok(m.thinWindows[0] > m.longDays.at(-2), `first thin window #${m.thinWindows[0]}`);
+});
+const pool = (counts) => core.seededShuffle(Object.entries(counts).flatMap(([n, c]) => Array.from({ length: c }, (_, i) => ({ id: `${n}-${i}`, letters: Number(n) }))), 'pool');
+const letters = (list) => list.map((p) => p.letters);
+test('dealing: both rules hold, kept numbers stay put, each length keeps its order', () => {
+  const kept = [{ id: 'a', letters: 3 }, { id: 'b', letters: 8 }];
+  const rest = pool({ 3: 60, 4: 20, 6: 40 });
+  for (const seed of ['one', 'two', 'three', 'four']) {
+    const dealt = deal(kept, rest, seed);
+    const m = measure(letters([...kept, ...dealt]));
+    assert.deepEqual([m.longRuns, m.thinWindows], [[], []], seed);
+    assert.deepEqual(dealt.map((p) => p.id).sort(), rest.map((p) => p.id).sort());
+    for (const n of [3, 4, 6]) assert.deepEqual(dealt.filter((p) => p.letters === n), rest.filter((p) => p.letters === n));
+    assert.deepEqual(deal(kept, rest, seed), dealt);
+    assert.deepEqual(deal(kept, dealt, seed), dealt);
+  }
+  assert.notDeepEqual(deal(kept, rest, 'one'), deal(kept, rest, 'two'));
+});
+test('dealing: too many short answers only break the rules at the end', () => {
+  const kept = [{ id: 'a', letters: 3 }, { id: 'b', letters: 8 }];
+  const dealt = deal(kept, pool({ 3: 90, 4: 8, 7: 10 }), 'x');
+  const m = measure(letters([...kept, ...dealt]));
+  assert.equal(m.longRuns.length, 1);
+  assert.equal(m.longRuns[0][1], kept.length + dealt.length);
+  assert.ok(m.thinWindows[0] > m.longDays.at(-2));
+});
+test('dealing after a later number: a run is not extended across the join', () => {
+  const kept = [{ id: 'a', letters: 8 }, { id: 'b', letters: 3 }, { id: 'c', letters: 3 }, { id: 'd', letters: 3 }];
+  for (const counts of [{ 3: 12, 4: 6 }, { 3: 12, 4: 6, 5: 6 }]) {
+    const m = measure(letters([...kept, ...deal(kept, pool(counts), 'y')]));
+    assert.deepEqual(m.longRuns, [], JSON.stringify(counts));
+  }
+});
+
+// ---------- Publishing and forms ----------
+test('answer-naming files are neither committed nor served', () => {
+  const tracked = execFileSync('git', ['ls-files'], { cwd: root }).toString().split('\n');
+  assert.deepEqual(tracked.filter((f) => /puzzle_(review|candidates)|^private\//.test(f)), []);
+  for (const dir of ['scripts', 'tests', 'private']) assert.match(read('_config.yml'), new RegExp(`^  - ${dir}$`, 'm'));
+  assert.ok(!existsSync(new URL('.nojekyll', root)), 'without Jekyll the exclude list does nothing');
+});
+test('the two forms are told apart by type and subject', () => {
+  const html = read('play/index.html');
+  const fields = (id) => {
+    const form = html.slice(html.indexOf(`<form id="${id}"`), html.indexOf('</form>', html.indexOf(`<form id="${id}"`)));
+    return ['_subject', 'type'].map((name) => form.match(new RegExp(`name="${name}" value="([^"]+)"`))?.[1]);
+  };
+  assert.deepEqual(fields('scenario-form'), ['RxPlained audit scenario suggestion', 'scenario']);
+  assert.deepEqual(fields('submit-form'), ['RxPlained term submission', 'term']);
 });
 
 // ---------- Pitch or Reality? ----------

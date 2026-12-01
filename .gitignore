@@ -1,3 +1,7 @@
 node_modules/
 .DS_Store
 __pycache__/
+# Puzzle reports: answers and held puzzles. Kept on this machine only.
+private/
+puzzle_review.md
+puzzle_candidates.md

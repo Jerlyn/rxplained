@@ -187,9 +187,15 @@
         ? `<span><strong>In the term:</strong> ${letters.inTerm.join(' ') || 'none yet'}</span> <span><strong>Not in the term:</strong> ${letters.notInTerm.join(' ') || 'none yet'}</span>`
         : '';
       form.hidden = state.done;
+      holdUpdates(list, state);
       if (!state.done) { $('red-result').innerHTML = ''; resultShown = false; }
       else if (term) renderResult(list, state);
       renderCollection();
+    }
+
+    // A game under way, or letters in the field, holds back the new-version message.
+    function holdUpdates(list, state) {
+      app.setBusy('redacted', !state.done && (list.length > 0 || input.value !== ''));
     }
 
     function renderResult(list, state) {
@@ -274,10 +280,16 @@
       if (state.done) $('red-result-h').focus();
       else input.focus();
     });
-    input.addEventListener('input', () => { error.textContent = ''; input.removeAttribute('aria-invalid'); });
+    input.addEventListener('input', () => {
+      error.textContent = '';
+      input.removeAttribute('aria-invalid');
+      const list = guesses();
+      holdUpdates(list, core.gameState(list, puzzle.answer));
+    });
 
-    const dictionary = app.ready.then(() => {
-      term = app.findBySlug(puzzle.slug);
+    const dictionary = app.ready.then(async () => {
+      // The puzzle file is fetched fresh, so it can know a term the cached dictionary does not.
+      term = app.findBySlug(puzzle.slug) || await app.findInCurrentDictionary(puzzle.slug);
       if (!term) throw new Error(`No term for puzzle ${puzzle.number}`);
       render();                                   // shows the result of a finished game
     }).catch((err) => { console.error('Redacted could not load', err); loadFailed(root); });
@@ -320,6 +332,7 @@
       const q = lines[at];
       const pick = button.dataset.pick;
       picks[at] = pick;
+      app.setBusy('pitch', true);
       root.querySelectorAll('.choice').forEach((b) => { b.disabled = true; });
       button.classList.add('is-picked');
       button.innerHTML = `<span aria-hidden="true">✓</span> ${NAMES[pick]}<span class="sr-only"> (your choice)</span>`;
@@ -334,6 +347,7 @@
     }
 
     function end() {
+      app.setBusy('pitch', false);
       const score = lines.filter((q, i) => picks[i] === q.answer).length;
       root.innerHTML = `
         <section class="game-card panel panel-lg" aria-labelledby="pr-done">

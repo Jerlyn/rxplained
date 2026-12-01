@@ -139,6 +139,17 @@
       return `${BASE}term/${this.slugify(t.term)}/`;
     }
 
+    // For a page showing data newer than its cached dictionary. cache: 'reload' tells the service
+    // worker to ask the network first.
+    async findInCurrentDictionary(slug) {
+      const res = await fetch(`${BASE}data/terms.json`, { cache: 'reload' });
+      const terms = await res.json();
+      return terms.find((t) => this.slugify(t.term) === slug);
+    }
+
+    // Holds the new-version message back while something is under way.
+    setBusy(key, on) { updates.setBusy(key, on); }
+
     findBySlug(slug) {
       return this.terms.find((t) => this.slugify(t.term) === slug);
     }
@@ -525,7 +536,7 @@
       place();
 
       const sizes = new ResizeObserver(() => this.measure());
-      [this.dom.header, form, this.dom.lensbar, $('consent-banner'), $('install-banner')].forEach((el) => sizes.observe(el));
+      [this.dom.header, form, this.dom.lensbar, $('consent-banner'), $('install-banner'), $('update-note')].forEach((el) => sizes.observe(el));
 
       const hero = document.querySelector('.search-hero .search-field');
       if (hero) {
@@ -550,7 +561,9 @@
         head += $('header-search-form').offsetHeight;
       }
       const lens = this.dom.lensbar.hidden ? 0 : this.dom.lensbar.offsetHeight;
-      const banner = Math.max($('consent-banner').offsetHeight, $('install-banner').offsetHeight);
+      const lower = Math.max($('consent-banner').offsetHeight, $('install-banner').offsetHeight);
+      const banner = lower + $('update-note').offsetHeight;       // the update message sits on top
+      root.setProperty('--lower-h', `${lower}px`);
       root.setProperty('--head-h', `${head}px`);
       root.setProperty('--lens-h', `${lens}px`);
       root.setProperty('--banner-h', `${banner}px`);
@@ -1845,11 +1858,54 @@
     return found ? found.label : catId;
   }
 
+  // ---------- A newer version has taken over ----------
+  // A new service worker controls this page, but the page itself is still the old one. Say so and
+  // leave the reload to the reader. Nothing appears while a guess is under way.
+  function createUpdateNotice() {
+    const busy = new Set();
+    let waiting = false;
+    let dismissed = false;
+    const region = () => document.getElementById('update-note');
+
+    function draw() {
+      const el = region();
+      const show = waiting && !dismissed && busy.size === 0;
+      if (show === el.childElementCount > 0) return;
+      el.innerHTML = show
+        ? '<div class="update-row"><div class="wrap banner-row"><p>A new version is available. Reload when you’re ready.</p><div class="banner-actions"><button type="button" class="btn btn-primary" data-update="reload">Reload</button><button type="button" class="icon-btn" data-update="dismiss" aria-label="Dismiss new version message">&times;</button></div></div></div>'
+        : '';
+    }
+
+    document.addEventListener('click', (e) => {
+      const button = e.target instanceof Element && e.target.closest('[data-update]');
+      if (!button) return;
+      if (button.dataset.update === 'reload') { window.location.reload(); return; }
+      dismissed = true;
+      draw();
+      document.getElementById('main-content').focus({ preventScroll: true });
+    });
+
+    return {
+      arrived() { waiting = true; dismissed = false; draw(); },
+      setBusy(key, on) {
+        if (on) busy.add(key); else busy.delete(key);
+        draw();
+      },
+    };
+  }
+  const updates = createUpdateNotice();
+
   // Registered independently of the (async) data load: the `load` event may well have already
   // fired by the time this runs, and a listener attached after that point would never fire.
   // BASE points at the site root, so the worker's scope covers every page from any depth.
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
+    // A worker taking over a page that had none is a first visit, not a new version.
+    let controlled = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (controlled) updates.arrived();
+      controlled = true;
+    });
     const register = () => navigator.serviceWorker.register(`${BASE}sw.js`).catch((err) => console.warn('SW registration failed', err));
     if (document.readyState === 'complete') register();
     else window.addEventListener('load', register);

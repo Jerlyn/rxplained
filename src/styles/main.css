@@ -102,7 +102,8 @@
 
   --head-h: 72px;             /* measured at runtime: the area the sticky header covers */
   --lens-h: 0px;              /* measured: docked lens bar, 0 when hidden */
-  --banner-h: 0px;            /* measured: consent or install banner */
+  --banner-h: 0px;            /* measured: all bottom banners together */
+  --lower-h: 0px;             /* measured: consent or install banner */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -670,6 +671,12 @@
   .banner-msg .logo-mark { width: 36px; height: 36px; flex: none; }
   .banner-actions { display: flex; gap: 8px; }
   @media (max-width: 640px) { #consent-banner .banner-actions { width: 100%; } #consent-banner .banner-actions .btn { flex: 1; } }
+  /* New-version message. The live region is always in the page and takes no space until it speaks. */
+  .update-note { position: fixed; left: 0; right: 0; bottom: var(--lower-h); z-index: 55; }
+  .update-row { padding: 12px 0; border-top: 2px solid var(--strong); background: var(--solid); }
+  .update-row p { min-width: 0; font-size: 0.875rem; color: var(--ink); }
+  .update-note .icon-btn { width: 44px; height: 44px; }
+  @media (prefers-reduced-motion: no-preference) { .update-row { animation: updateIn 0.25s ease-out; } }
   .back-to-top { position: fixed; right: 16px; bottom: calc(var(--banner-h) + 16px); z-index: 30; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border: 2px solid var(--strong); border-radius: 999px; background: var(--solid); color: var(--heading); }
   @media (prefers-color-scheme: dark) { .back-to-top { border-color: rgba(74, 222, 222, 0.5); color: var(--teal); } }
 
@@ -681,6 +688,7 @@
   }
 }
 
+@keyframes updateIn { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes tilePop { from { transform: scale(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes lensFlip { from { opacity: 0; transform: rotateX(-60deg) translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes heartBeat { 0% { transform: scale(1); } 14% { transform: scale(1.3); } 28% { transform: scale(1); } 42% { transform: scale(1.3); } 70% { transform: scale(1); } }

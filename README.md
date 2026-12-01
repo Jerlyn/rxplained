@@ -13,6 +13,8 @@ rxplained/
 │   ├── generate_term_pages.py  # Builds every HTML page, sitemap.xml and robots.txt
 │   ├── build-puzzles.mjs       # Builds the Redacted puzzles from terms.json
 │   ├── deal.mjs                # Spreads answer lengths across the unplayed schedule
+│   ├── frozen.mjs              # Which puzzle numbers can no longer change (UTC+14)
+│   ├── review-next.mjs         # Reading list of upcoming puzzles, written to private/
 │   └── puzzle-config.mjs       # Redacted epoch, seed, approved and hand-held puzzles
 ├── js/app.js               # RxPlainedApp: search, combobox, lens, Browse, Saved, Study, dialogs
 ├── js/play-core.js         # Game rules and dates (no DOM): used by the browser, tests and build
@@ -46,6 +48,7 @@ npm install          # once
 npm run build        # puzzles, then pages, then CSS
 npm test             # scoring, dates, puzzle build, daily lines (Node 20+)
 npm run build:puzzles  # node scripts/build-puzzles.mjs
+npm run review       # reading list of the next 21 puzzles -> private/
 npm run build:pages  # python3 scripts/generate_term_pages.py
 npm run build:css    # Tailwind CLI: src/styles/main.css -> css/app.css, minified
 npm run watch:css    # rebuild CSS while editing
@@ -62,7 +65,13 @@ npm run watch:css    # rebuild CSS while editing
 ```
 python3 -m http.server 8000
 ```
-then visit `http://localhost:8000`. (Opening a file with `file://` won't work: `terms.json` is fetched.) The service worker is cache-first, so during development either bump `CACHE_NAME`, or unregister the worker in DevTools.
+then visit `http://localhost:8000`. (Opening a file with `file://` won't work: `terms.json` is fetched.) The service worker is cache-first (except the puzzle data), so during development either bump `CACHE_NAME`, or unregister the worker in DevTools.
+
+## Contributor notes
+
+- **Never name a future puzzle's answer** in a commit message, pull request or README note. Refer to puzzle numbers only. The repository is public.
+- Run `npm run review` after changing the puzzle rules or the schedule, and read the list.
+- Deploy a change to an upcoming puzzle before it freezes (see *Redacted* under *Play*).
 
 ## Deploying
 
@@ -142,11 +151,21 @@ The paragraphs below are history from before November 2026, when these pages wer
 
 **Homepage had no Open Graph tags at all, August 2026**: `index.html` never got the same treatment as the per-term pages above — it had a plain `<meta name="description">` and nothing else, so LinkedIn (and any other crawler) had no `og:` tags to build a preview card from, hence the "content is blocked" placeholder LinkedIn shows when it can't unfurl a link. Confirmed via `curl` (matching what a non-JS-executing crawler actually sees) that this was a missing-metadata gap, not a `robots.txt` block — `robots.txt` allows everything. Added static `og:`/`twitter:` tags directly to `index.html`'s `<head>`, alongside the existing description tag — no JS injection needed, since it's the same content on every homepage visit. Also created a real 1200×630 social-preview image (`images/og-image.png`) matching the site's actual palette, logo treatment, and headline copy, rather than reusing the square `icon-512.png` the way the per-term pages currently do as a stopgap (see *Known gaps* below) — a square image gets cropped oddly in a wide card layout. Deliberately did not touch `scripts/generate_term_pages.py` or regenerate `term/`, and deliberately did not add the new image to `sw.js`'s offline precache list, since it's never rendered inside the app itself — only ever fetched by crawlers. **Not verified against the live site**: confirming with LinkedIn's Post Inspector (linkedin.com/post-inspector) and forcing a re-crawl to clear any cached "blocked" result has to happen after this deploys — do that once it's live.
 
-## Redacted fixes and PDMA, 1 December 2026
+## Redacted hardening, 1 December 2026
+
+- **Leak rules.** For a parenthetical of three or more content words, two thirds now give it away: hidden in the Reality hint (or held), held if they appear in the Pitch clue. One initials match was read and allowed (`ALLOWED`).
+- **Frozen puzzles.** The build now works out, from the date at UTC+14, which numbers are already visible somewhere, and never changes them.
+- **Schedule.** Puzzle #4 was held; then everything after #2 was dealt again. Pool 121, through 31 March 2027.
+- **Freshness.** The puzzle data is now fetched from the network first (3 second limit, cache fallback), and a new version announces itself with a Reload button.
+- **Text.** An editor's sentence was removed from one entry. A cross-reference in another was checked and kept: its target exists.
+- **Review aid.** `npm run review` writes the next 21 puzzles to `private/`.
+- `CACHE_NAME` is `rxplained-v62`.
+
+## Redacted fixes, 1 December 2026
 
 - **Leak rules.** A puzzle is now caught when every content word of the term's parenthetical shows up in the Reality hint (those words are blacked out, or the puzzle is held if too little would be left) or in the Pitch clue (held). The initials check also reads the words exactly as written, little words included.
 - **Schedule.** Everything after puzzle #2 was dealt again so answer lengths are spread out. Pool 132, through 11 April 2027. #1 and #2 are unchanged by that deal.
-- **PDMA.** An editor's note was removed from the Reality text, which now reads "Public Law 100-293, enacted in 1988". Source: the statute, [102 Stat. 95](https://www.govinfo.gov/content/pkg/STATUTE-102/pdf/STATUTE-102-Pg95.pdf) (approved 22 April 1988), read 1 December 2026. The two unused snapshot files got the same edit.
+- **Text.** An editor's note was removed from one entry's Reality text after checking the statute it cites on [govinfo.gov](https://www.govinfo.gov/) (read 1 December 2026). The two unused snapshot files got the same edit.
 - **Publishing.** The puzzle reports moved to `private/` and are no longer committed. `_config.yml` keeps `scripts/` and `tests/` off the site.
 - **Forms.** Both Submit forms send a `type` field (`term` or `scenario`) beside their separate subject lines.
 - `CACHE_NAME` is `rxplained-v60`.
@@ -295,23 +314,27 @@ A term's short name (3 to 8 letters, A to Z) is the answer; the clue is its Pitc
 
 - The answer's initials spell out in the Pitch clue or the hint: neighbouring words exactly as written; neighbouring words with little words skipped; or capitalized words in order.
 - Its first four letters survive, or the answer or the parenthetical is still visible.
-- Every content word of the parenthetical appears in the Pitch clue.
-- Every content word appears in the hint **and** blacking those words out would leave more than 3 bars or fewer than 6 readable words. Otherwise the words are blacked out and the puzzle is published. Content words are all but *a, an, and, of, the, for, to, in, on, per, vs, with*; two words match when their first five letters do (shorter words must be the same word or its plural). Blacking words out never releases a puzzle another check holds.
+- Enough content words of the parenthetical appear in the Pitch clue to give it away: **all of one or two, two thirds of three or more**.
+- That many appear in the hint **and** blacking them out would leave more than 3 bars or fewer than 6 readable words. Otherwise they are blacked out and the puzzle is published. Content words are all but *a, an, and, of, the, for, to, in, on, per, vs, with*; two words match when their first five letters do (shorter words must be the same word or its plural). Blacking words out never releases a puzzle another check holds.
 - It is listed in `HOLD`.
 
-These rules need **all** the words: a clue or hint that shows all but one is still published. Term text is never changed; only the generated hint is. `private/puzzle_review.md` lists held puzzles with reasons, and each hidden hint before and after. To release a held puzzle, add its slug to `APPROVED`.
+So a clue showing one word of a two-word parenthetical is still published. Term text is never changed; only the generated hint is. `private/puzzle_review.md` lists held puzzles with reasons, and each hidden hint before and after. If the initials check matches ordinary wording, list that exact phrase in `ALLOWED` (every other rule still applies); `APPROVED` releases a puzzle from all of them.
+
+**Review.** `npm run review` writes `private/puzzle_review_next_21.md`: the next 21 puzzles that are not frozen, as players see them, and every published puzzle that spells out an abbreviation beside its words.
 
 **Schedule.** `PUZZLE_EPOCH` is `2026-12-01` and `PUZZLE_SEED` is `rxplained-redacted-v1`, both in `scripts/puzzle-config.mjs`. Puzzle number is whole local calendar days since the epoch plus one, so a new one arrives at the player's own midnight, daylight saving included. After the last one, the page says "You've decoded everything so far"; nothing repeats. `data/puzzle-order.json` records the published order, and a normal build only ever appends to it. **Commit it.**
+
+**Frozen puzzles.** A puzzle is frozen once its number is at or below today's number on the calendar at **UTC+14**, the first place on Earth to reach a new day (05:00 in New York, in winter, the day before). The build computes this (`scripts/frozen.mjs`), copies frozen puzzles unchanged from the existing `data/puzzles.json` whatever happens to the rules or the term text, and refuses any order that would move one. A term used by a frozen puzzle cannot be renamed or removed.
 
 To spread answer lengths, or to drop puzzles nobody has seen:
 
 ```
-node scripts/build-puzzles.mjs --redeal-after=N
+node scripts/build-puzzles.mjs --redeal
 ```
 
-It keeps #1 to #N exactly and deals the rest again (`scripts/deal.mjs`): never more than three 3-letter answers in a row, and at least two answers of 5 to 8 letters in any seven days until those run out. If the short answers outnumber what the rules can absorb, only the final days break them. The same inputs give the same order, so running it twice changes nothing. **N must be at least the latest number any player has seen.** Players east of you reach a new day first (New Zealand is most of a day ahead of New York), so leave a margin of one or two. To drop a puzzle: add it to `HOLD`, run the command, run `npm run build`, bump the cache version. A normal build stops, and says what to do, if a numbered puzzle can no longer be built. A returning visitor's first page load after a deploy still comes from the old cache, so they see the previous schedule until the next load.
+It keeps every frozen puzzle and deals the rest again (`scripts/deal.mjs`): never more than three 3-letter answers in a row, and at least two answers of 5 to 8 letters in any seven days until those run out. If the short answers outnumber what the rules can absorb, only the final days break them. The same inputs give the same order. `--redeal-after=N` keeps more than the frozen ones. To drop a puzzle: add it to `HOLD`, run `--redeal` (or move the last id in the order file into its slot, which changes nothing else), run `npm run build`, bump the cache version, and **deploy before it freezes**. A normal build stops, and says what to do, if an unfrozen puzzle can no longer be built.
 
-The current run is 132 puzzles, 1 December 2026 to 11 April 2027. The longer answers run out at #81 (19 February 2027); from there the mix is 3 and 4 letters.
+The current run is 121 puzzles, 1 December 2026 to 31 March 2027. The longer answers run out at #81 (19 February 2027); from there the mix is 3 and 4 letters.
 
 **Spoilers.** A static site cannot hide answers, because the browser needs them to mark letters. Answers and term IDs in `puzzles.json` are base64-encoded only to deter casual spoilers; anyone can decode them. `data/puzzle-order.json` is served too, and its IDs are hashes that can be matched against the dictionary. The puzzle reports are no longer committed or served (`private/`), and `_config.yml` keeps `scripts/` and `tests/`, which name held puzzles, off the site. The GitHub repository is public, so those files and the history of the old reports can still be read there. That is also why there is no leaderboard. Do not add a `.nojekyll` file: the exclude list depends on Jekyll.
 
@@ -398,7 +421,9 @@ Written against the repo as it is, so future handoff prompts can start from fact
 | `rxplained:analytics-consent` | `"granted"` or `"denied"` |
 | `rxplained:install-dismissed` | `"1"` once dismissed |
 
-**Service worker.** Registered by `registerServiceWorker()` in `js/app.js` on every page. Cache-first for the app shell and data. Install fetches with `cache: 'reload'` so a new version never precaches stale files; navigations ignore the query string; a page not yet cached is revalidated with the server; offline and unvisited shows `404.html`. After a deploy, the first visit still shows the old copy and the next one the new.
+**Service worker.** Registered by `registerServiceWorker()` in `js/app.js` on every page. Cache-first for the app shell and data, with one exception: `data/puzzles.json`, `data/puzzle-order.json`, and `data/terms.json` when a page asks for it with `cache: 'reload'`, go to the **network first**, and fall back to the cached copy after 3 seconds or on failure. Redacted asks that way when a fresh puzzle names a term the cached dictionary lacks. Install fetches with `cache: 'reload'` so a new version never precaches stale files; navigations ignore the query string; a page not yet cached is revalidated with the server; offline and unvisited shows `404.html`. After a deploy, the first visit still shows the old pages and the next one the new.
+
+**New-version message.** When a new worker takes over a page that already had one, a `role="status"` bar offers **Reload** and can be dismissed. It never reloads by itself, and stays hidden while a Redacted game or a Pitch or Reality? round is under way (`app.setBusy`). Pages served by a worker older than `v62` have no code for it.
 
 ## Color tokens
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rxplained-v61';
+const CACHE_NAME = 'rxplained-v62';
 const APP_SHELL = [
   './',
   './browse/',
@@ -15,6 +15,7 @@ const APP_SHELL = [
   './js/play.js',
   './data/terms.json',
   './data/puzzles.json',
+  './data/puzzle-order.json',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -50,10 +51,48 @@ function keep(request, response) {
   return response;
 }
 
-// Cache-first for the app shell and data; network fallback for anything else.
+// The daily puzzle (and its order) must be current, so the network is asked first for these, and for
+// the dictionary when a page asks for it with cache: 'reload'. The cached copy answers when the
+// network is slow or gone, which keeps the games playable offline.
+const FRESH = ['data/puzzles.json', 'data/puzzle-order.json'].map((p) => new URL(p, self.location).href);
+const DICTIONARY = new URL('data/terms.json', self.location).href;
+const FRESH_TIMEOUT_MS = 3000;
+
+function networkFirst(event) {
+  const url = new URL(event.request.url);
+  url.search = '';
+  url.hash = '';
+  // the whole file has to arrive inside the time limit, not just the response headers
+  const network = fetch(url.href, { cache: 'no-cache' }).then(async (response) => {
+    if (!response.ok) throw new Error(`${url.pathname}: ${response.status}`);
+    return new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers });
+  });
+  // A late answer still refreshes the cache for next time.
+  event.waitUntil(network.then((response) => {
+    const copy = response.clone();
+    return caches.open(CACHE_NAME).then((cache) => cache.put(url.href, copy));
+  }).catch(() => {}));
+  let timer;
+  const slow = new Promise((resolve) => { timer = setTimeout(resolve, FRESH_TIMEOUT_MS); });
+  event.respondWith(
+    Promise.race([network, slow]).catch(() => undefined).then(async (response) => {
+      clearTimeout(timer);
+      // with nothing cached, waiting for the network is all that is left
+      return response || (await caches.match(url.href, { cacheName: CACHE_NAME })) || network;
+    })
+  );
+}
+
+// Cache-first for the app shell and data (except the above); network fallback for anything else.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
+
+  const plain = request.url.split(/[?#]/)[0];
+  if (FRESH.includes(plain) || (plain === DICTIONARY && request.cache === 'reload')) {
+    networkFirst(event);
+    return;
+  }
 
   if (request.mode === 'navigate') {
     const url = new URL(request.url);

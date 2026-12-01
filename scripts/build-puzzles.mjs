@@ -1,22 +1,29 @@
 // Builds the Redacted puzzles from data/terms.json.
 //
 //   data/puzzles.json       what the game loads (answers base64: a casual-spoiler deterrent only)
-//   data/puzzle-order.json  the published order; numbers already given out never move
+//   data/puzzle-order.json  the published order
 //   private/puzzle_candidates.md   pool report (not committed, not served)
 //   private/puzzle_review.md       held and redacted puzzles (not committed, not served)
 //
-// Same input, same output: no clocks and no unseeded randomness.
+// Frozen puzzles (see frozen.mjs) are copied from the existing data/puzzles.json untouched: their
+// position and wording never change, whatever happens to the rules or the dictionary.
+//
+// Same input, same output, with no unseeded randomness. The clock is read only to find the frozen
+// numbers; it changes nothing unless the input has changed.
 //   node scripts/build-puzzles.mjs        (or: npm run build:puzzles)
+//   node scripts/build-puzzles.mjs --redeal
+//       deals every puzzle that is not frozen again (see deal.mjs).
 //   node scripts/build-puzzles.mjs --redeal-after=N
-//       keeps #1 to #N exactly and deals everything after them again (see deal.mjs).
-//       N must be at least the number of the latest puzzle any player has seen.
+//       the same, keeping #1 to #N. N cannot be below the frozen number.
+//   --as-of=<ISO time>  treat this as the current time (tests).
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import core from '../js/play-core.js';
 import { deal, measure } from './deal.mjs';
-import { APPROVED, HOLD, PUZZLE_EPOCH, PUZZLE_SEED } from './puzzle-config.mjs';
+import { earliestDate, frozenThrough } from './frozen.mjs';
+import { ALLOWED, APPROVED, HOLD, PUZZLE_EPOCH, PUZZLE_SEED } from './puzzle-config.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const path = (p) => join(ROOT, p);
@@ -102,12 +109,20 @@ export function sameStem(word, target) {
   return forms(a).includes(b) || forms(b).includes(a);
 }
 
-// The parentheticals whose every content word is on show, in any order.
-export function expansionsShown(text, expansions) {
+// How many content words give a parenthetical away: all of one or two, two thirds of three or more.
+export const wordsNeeded = (count) => (count >= 3 ? Math.ceil((2 * count) / 3) : count);
+
+// The content words of one parenthetical that are on show, in any order.
+export function wordsShown(text, expansion) {
   const seen = visibleWords(text);
+  return contentWords(expansion).filter((t) => seen.some((w) => sameStem(w, t)));
+}
+
+// The parentheticals with enough of their words on show to give them away.
+export function expansionsShown(text, expansions) {
   return expansions.filter((e) => {
-    const wanted = contentWords(e);
-    return wanted.length > 0 && wanted.every((t) => seen.some((w) => sameStem(w, t)));
+    const count = contentWords(e).length;
+    return count > 0 && wordsShown(text, e).length >= wordsNeeded(count);
   });
 }
 
@@ -160,10 +175,11 @@ export function spelledOut(text, answer) {
   return at === -1 ? null : capitals.slice(at, at + answer.length).join(' … ');
 }
 
-export function leaks(text, c) {
+// allowed: phrases a person has read and judged to be ordinary wording, for the initials check only.
+export function leaks(text, c, allowed = []) {
   const reasons = [];
   const visible = text.split(REDACT).join(' | ');
-  const spelled = spelledOut(text, c.answer);
+  const spelled = spelledOut(allowed.reduce((t, phrase) => t.split(phrase).join(REDACT), text), c.answer);
   if (spelled) reasons.push(`initials spell out ("${spelled}")`);
   if (c.answer.length >= 4) {
     const stem = c.answer.slice(0, 4).toLowerCase();
@@ -193,10 +209,10 @@ export function derive(terms) {
     const plain = makeHint(term.real, c);
     const { hint, shown, problem } = hideExpansion(plain, c.expansions);
     const reasons = [
-      ...leaks(clue, c).map((r) => `Pitch clue: ${r}`),
-      ...expansionsShown(clue, c.expansions).map((e) => `Pitch clue: every word of "${e}" appears`),
+      ...leaks(clue, c, ALLOWED[slug]).map((r) => `Pitch clue: ${r}`),
+      ...expansionsShown(clue, c.expansions).map((e) => `Pitch clue: ${wordsShown(clue, e).length} of the ${contentWords(e).length} words of "${e}" appear`),
       // Read before and after hiding: hiding words never releases a puzzle the checks would hold.
-      ...[...new Set([...leaks(plain, c), ...leaks(hint, c)])].map((r) => `Hint 2: ${r}`),
+      ...[...new Set([...leaks(plain, c, ALLOWED[slug]), ...leaks(hint, c, ALLOWED[slug])])].map((r) => `Hint 2: ${r}`),
       ...(problem ? [`Hint 2: ${problem}`] : []),
       ...(HOLD[slug] ? [`Held by hand: ${HOLD[slug]}`] : []),
     ];
@@ -206,7 +222,7 @@ export function derive(terms) {
 }
 
 // ---------- Build ----------
-function build({ redealAfter = null } = {}) {
+function build({ redeal = false, redealAfter = null, asOf = null } = {}) {
   const terms = JSON.parse(readFileSync(path('data/terms.json'), 'utf8'));
   const { eligible, excluded } = derive(terms);
   const approved = new Set(APPROVED);
@@ -216,44 +232,75 @@ function build({ redealAfter = null } = {}) {
   for (const slug of Object.keys(HOLD)) {
     if (!eligible.some((p) => p.slug === slug)) throw new Error(`HOLD lists "${slug}", which is not an eligible term.`);
   }
+  for (const [slug, phrases] of Object.entries(ALLOWED)) {
+    const p = eligible.find((x) => x.slug === slug);
+    if (!p) throw new Error(`ALLOWED lists "${slug}", which is not an eligible term.`);
+    for (const phrase of phrases) {
+      if (![p.clue, p.plain].some((t) => t.includes(phrase))) throw new Error(`ALLOWED phrase "${phrase}" is no longer in "${slug}".`);
+    }
+  }
   const held = eligible.filter((p) => p.reasons.length && !approved.has(p.slug));
   const usable = eligible.filter((p) => !p.reasons.length || approved.has(p.slug));
   const byId = new Map(usable.map((p) => [p.id, p]));
 
   const orderFile = path('data/puzzle-order.json');
+  const puzzlesFile = path('data/puzzles.json');
   const previous = existsSync(orderFile) ? JSON.parse(readFileSync(orderFile, 'utf8')) : { seed: PUZZLE_SEED, order: [] };
   if (previous.seed !== PUZZLE_SEED) throw new Error('PUZZLE_SEED differs from the seed in data/puzzle-order.json.');
-  if (redealAfter !== null && !(redealAfter >= 0 && redealAfter <= previous.order.length)) {
-    throw new Error(`--redeal-after takes a puzzle number from 0 to ${previous.order.length}.`);
+  const published = existsSync(puzzlesFile) ? JSON.parse(readFileSync(puzzlesFile, 'utf8')).puzzles : [];
+  const now = asOf ? new Date(asOf) : new Date();
+  if (Number.isNaN(now.getTime())) throw new Error(`--as-of is not a time: ${asOf}`);
+  const frozen = Math.min(frozenThrough(PUZZLE_EPOCH, now), published.length);
+  const slugs = new Set(terms.map((t) => slugify(t.term)));
+  for (const p of published.slice(0, frozen)) {
+    const slug = Buffer.from(p.termId, 'base64').toString('utf8');
+    if (!slugs.has(slug)) throw new Error(`Frozen puzzle #${p.number} points to "${slug}", which is no longer in terms.json. Restore the term's name.`);
   }
-  // Numbers up to here are fixed: all of them, unless the rest is being dealt again.
-  const fixed = redealAfter === null ? previous.order : previous.order.slice(0, redealAfter);
-  const gone = fixed.map((id, i) => [id, i + 1]).filter(([id]) => !byId.has(id));
+
+  const keep = redeal ? frozen : redealAfter;
+  if (keep !== null && !(keep >= frozen && keep <= previous.order.length)) {
+    throw new Error(`--redeal-after takes a puzzle number from ${frozen} (frozen at UTC+14) to ${previous.order.length}.`);
+  }
+  // Numbers up to here keep their puzzle: all of them, unless the rest is being dealt again.
+  const fixed = keep === null ? previous.order : previous.order.slice(0, keep);
+  const moved = published.slice(0, frozen).filter((p) => fixed[p.number - 1] !== p.id);
+  if (moved.length) {
+    throw new Error(`data/puzzle-order.json would change frozen puzzle${moved.length > 1 ? 's' : ''} ${moved.map((p) => `#${p.number}`).join(', ')}. `
+      + `Everything up to #${frozen} is already visible somewhere (UTC+14) and cannot move.`);
+  }
+  const gone = fixed.map((id, i) => [id, i + 1]).filter(([id, n]) => n > frozen && !byId.has(id));
   if (gone.length) {
     const why = gone.map(([id, n]) => {
       const p = eligible.find((x) => x.id === id);
       return `  #${n} ${p ? `${p.name}: now held (${p.reasons.join('; ')})` : `${id}: its term was renamed, removed or flagged`}`;
     }).join('\n');
-    throw new Error(`Published puzzles can no longer be built, and dropping them would renumber the rest:\n${why}\n`
-      + 'For puzzles nobody has seen yet, run: node scripts/build-puzzles.mjs --redeal-after=N (N = the latest number any player has seen). '
-      + 'For one already seen, restore the wording or add the slug to APPROVED in scripts/puzzle-config.mjs. For a renamed term, '
-      + 'put its new id in the old slot (the id is "r" plus the first ten hex digits of the SHA-256 of the term slug).');
+    throw new Error(`Numbered puzzles can no longer be built, and dropping them would renumber the rest:\n${why}\n`
+      + 'None of these is frozen yet. Run: node scripts/build-puzzles.mjs --redeal. Or restore the wording, or add the slug to '
+      + 'APPROVED in scripts/puzzle-config.mjs. For a renamed term, put its new id in the old slot (the id is "r" plus the first '
+      + 'ten hex digits of the SHA-256 of the term slug).');
   }
-  const known = new Set(previous.order);
-  const fresh = core.seededShuffle(usable.map((p) => p.id).filter((id) => !known.has(id)).sort(), PUZZLE_SEED);
+  const numbered = new Set(previous.order);
+  const kept = new Set(fixed);
+  const fresh = core.seededShuffle(usable.map((p) => p.id).filter((id) => !numbered.has(id) && !kept.has(id)).sort(), PUZZLE_SEED);
+  // A frozen puzzle's length comes from what was published; the term may have changed since.
+  const letters = (id) => {
+    const old = published.slice(0, frozen).find((p) => p.id === id);
+    return old ? Buffer.from(old.answer, 'base64').toString('utf8').length : byId.get(id).answer.length;
+  };
   let order;
-  if (redealAfter === null) order = [...previous.order, ...fresh];
+  if (keep === null) order = [...previous.order, ...fresh];
   else {
-    const item = (id) => ({ id, letters: byId.get(id).answer.length });
-    const rest = [...previous.order.slice(redealAfter).filter((id) => byId.has(id)), ...fresh];
+    const item = (id) => ({ id, letters: letters(id) });
+    const rest = [...previous.order.slice(keep).filter((id) => byId.has(id)), ...fresh];
     order = [...fixed, ...deal(fixed.map(item), rest.map(item), PUZZLE_SEED).map((p) => p.id)];
   }
 
   const puzzles = order.map((id, i) => {
+    if (i < frozen) return published[i];
     const p = byId.get(id);
     return { id, number: i + 1, answer: encode(p.answer), termId: encode(p.slug), clue: p.clue, hint: p.hint, shelf: p.shelf };
   });
-  writeFileSync(path('data/puzzles.json'), `{"epoch":"${PUZZLE_EPOCH}","puzzles":[\n${puzzles.map((p) => JSON.stringify(p)).join(',\n')}\n]}\n`);
+  writeFileSync(puzzlesFile, `{"epoch":"${PUZZLE_EPOCH}","puzzles":[\n${puzzles.map((p) => JSON.stringify(p)).join(',\n')}\n]}\n`);
   writeFileSync(orderFile, `${JSON.stringify({ seed: PUZZLE_SEED, order }, null, 1)}\n`);
 
   const lengths = [3, 4, 5, 6, 7, 8];
@@ -266,7 +313,7 @@ function build({ redealAfter = null } = {}) {
     d.setUTCDate(d.getUTCDate() + number - 1);
     return d.toISOString().slice(0, 10);
   };
-  const m = measure(order.map((id) => byId.get(id).answer.length));
+  const m = measure(order.map(letters));
   mkdirSync(path('private'), { recursive: true });
   writeFileSync(path('private/puzzle_candidates.md'), [
     '# Redacted puzzle pool',
@@ -335,12 +382,19 @@ function build({ redealAfter = null } = {}) {
     ...byAnswer(hidden).flatMap((p) => entry(p, `published, #${order.indexOf(p.id) + 1}`, [`Hidden: "${p.shown.join('", "')}"`], true)),
   ].join('\n'));
 
+  console.log(`Frozen through #${frozen} (date at UTC+14: ${earliestDate(now)})`);
   console.log(`Redacted: ${eligible.length} eligible, ${held.length} held, ${order.length} usable (${lengths.map((n) => `${n}:${count(usable, n)}`).join(' ')})${short ? `; BELOW the ${MIN_POOL} target` : ''}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const redeal = args.length === 1 && /^--redeal-after=\d+$/.test(args[0]);
-  if (args.length && !redeal) throw new Error(`Unknown arguments: ${args.join(' ')}`);
-  build({ redealAfter: redeal ? Number(args[0].split('=')[1]) : null });
+  const options = {};
+  for (const arg of process.argv.slice(2)) {
+    let m;
+    if (arg === '--redeal') options.redeal = true;
+    else if ((m = arg.match(/^--redeal-after=(\d+)$/))) options.redealAfter = Number(m[1]);
+    else if ((m = arg.match(/^--as-of=(.+)$/))) [, options.asOf] = m;
+    else throw new Error(`Unknown argument: ${arg}`);
+  }
+  if (options.redeal && options.redealAfter !== undefined) throw new Error('Use --redeal or --redeal-after=N, not both.');
+  build(options);
 }

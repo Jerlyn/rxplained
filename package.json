@@ -8,6 +8,7 @@
     "build:css": "tailwindcss -i src/styles/main.css -o css/app.css --minify",
     "watch:css": "tailwindcss -i src/styles/main.css -o css/app.css --watch",
     "build:puzzles": "node scripts/build-puzzles.mjs",
+    "review": "node scripts/review-next.mjs",
     "test": "node --test tests/redacted.test.mjs"
   },
   "devDependencies": {

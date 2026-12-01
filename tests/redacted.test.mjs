@@ -3,11 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import core from '../js/play-core.js';
-import { candidate, contentWords, derive, expansionsShown, hideExpansion, sameStem, slugify, spelledOut } from '../scripts/build-puzzles.mjs';
+import { candidate, contentWords, derive, expansionsShown, hideExpansion, sameStem, slugify, spelledOut, wordsNeeded } from '../scripts/build-puzzles.mjs';
+import { earliestDate, frozenThrough } from '../scripts/frozen.mjs';
+import { abbreviations } from '../scripts/review-next.mjs';
 import { deal, measure } from '../scripts/deal.mjs';
 
 const root = new URL('..', import.meta.url);
@@ -156,28 +158,83 @@ test('published puzzles: schema, numbering, no flagged entry, no visible answer'
   });
 });
 // Builds run on a throwaway copy of the repository: a test must never change the real schedule.
-test('two builds produce identical output, and dealing the schedule again changes nothing', () => {
+function throwaway(run) {
   // the real path: the build script only runs when its own path matches the one it was started with
   const copy = realpathSync(mkdtempSync(join(tmpdir(), 'redacted-')));
   try {
     for (const p of ['scripts', 'js/play-core.js', 'data/terms.json', 'data/puzzles.json', 'data/puzzle-order.json']) cpSync(new URL(p, root), join(copy, p), { recursive: true });
-    const files = ['data/puzzles.json', 'data/puzzle-order.json', 'private/puzzle_candidates.md', 'private/puzzle_review.md'];
-    const build = (tz, ...args) => execFileSync(process.execPath, [join(copy, 'scripts/build-puzzles.mjs'), ...args], { env: { ...process.env, TZ: tz } });
-    const hash = () => files.map((f) => createHash('sha256').update(readFileSync(join(copy, f))).digest('hex'));
-    build('UTC');
-    for (const f of files.slice(0, 2)) assert.equal(readFileSync(join(copy, f), 'utf8'), read(f), `${f} is stale`);
-    const normal = hash();
-    for (const tz of ['Pacific/Pago_Pago', 'Pacific/Kiritimati']) { build(tz); assert.deepEqual(hash(), normal, tz); }
-    build('UTC', '--redeal-after=2');
-    const dealt = hash();
-    build('Pacific/Kiritimati', '--redeal-after=2');
-    assert.deepEqual(hash(), dealt);
-    build('UTC');
-    assert.deepEqual(hash(), dealt, 'a normal build must keep a dealt order');
+    const text = (f) => readFileSync(join(copy, f), 'utf8');
+    return run({
+      text,
+      json: (f) => JSON.parse(text(f)),
+      write: (f, value) => writeFileSync(join(copy, f), JSON.stringify(value, null, 1)),
+      build: (args = [], tz = 'UTC') => execFileSync(process.execPath, [join(copy, 'scripts/build-puzzles.mjs'), ...args], { env: { ...process.env, TZ: tz }, stdio: 'pipe' }),
+    });
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
+}
+test('two builds produce identical output, and dealing the schedule again changes nothing', () => throwaway(({ text, build }) => {
+  const files = ['data/puzzles.json', 'data/puzzle-order.json', 'private/puzzle_candidates.md', 'private/puzzle_review.md'];
+  const hash = () => files.map((f) => createHash('sha256').update(text(f)).digest('hex'));
+  build();
+  for (const f of files.slice(0, 2)) assert.equal(text(f), read(f), `${f} is stale`);
+  const normal = hash();
+  for (const tz of ['Pacific/Pago_Pago', 'Pacific/Kiritimati']) { build([], tz); assert.deepEqual(hash(), normal, tz); }
+  const early = '--as-of=2026-12-01T00:00:00Z';
+  build(['--redeal-after=2', early]);
+  const dealt = hash();
+  build(['--redeal-after=2', early], 'Pacific/Kiritimati');
+  assert.deepEqual(hash(), dealt);
+  build([early]);
+  assert.deepEqual(hash(), dealt, 'a normal build must keep a dealt order');
+}));
+
+// ---------- Frozen puzzles ----------
+test('frozen boundary: today’s number at UTC+14, whatever the local zone', () => {
+  const at = (iso) => frozenThrough('2026-12-01', new Date(iso));
+  assert.deepEqual(['2026-11-29T00:00:00Z', '2026-11-30T09:59:59Z', '2026-11-30T10:00:00Z', '2026-12-01T09:59:59.999Z', '2026-12-01T10:00:00Z', '2026-12-02T09:59:59Z', '2026-12-02T10:00:00Z'].map(at), [0, 0, 1, 1, 2, 2, 3]);
+  assert.equal(earliestDate(new Date('2026-12-31T10:00:00Z')), '2027-01-01');
+  for (const tz of ['Pacific/Pago_Pago', 'Pacific/Kiritimati', 'America/New_York', 'Australia/Lord_Howe']) {
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e',
+      "import { frozenThrough } from './scripts/frozen.mjs'; process.stdout.write(JSON.stringify(['2026-12-01T09:59:59Z', '2026-12-01T10:00:00Z', '2027-03-13T10:00:00Z', '2027-03-14T10:00:00Z'].map((t) => frozenThrough('2026-12-01', new Date(t)))));"],
+    { cwd: root, env: { ...process.env, TZ: tz } }).toString();
+    assert.deepEqual(JSON.parse(out), [1, 2, 104, 105], tz);
+  }
 });
+const AT_3 = '--as-of=2026-12-02T12:00:00Z';      // 3 December at UTC+14: #1 to #3 are frozen
+const refused = (run, pattern) => assert.throws(run, (e) => pattern.test(String(e.stderr)));
+test('the build will not deal, or swap, a frozen puzzle', () => throwaway(({ json, write, build }) => {
+  refused(() => build(['--redeal-after=2', AT_3]), /from 3 \(frozen at UTC\+14\)/);
+  const order = json('data/puzzle-order.json');
+  [order.order[2], order.order[9]] = [order.order[9], order.order[2]];
+  write('data/puzzle-order.json', order);
+  refused(() => build([AT_3]), /would change frozen puzzle #3/);
+}));
+test('a frozen puzzle keeps its wording when the dictionary changes; a later one follows', () => throwaway(({ json, write, build }) => {
+  const before = json('data/puzzles.json').puzzles;
+  const list = json('data/terms.json');
+  for (const n of [1, 10]) list.find((t) => slugify(t.term) === decode(before[n - 1].termId)).real += ' Appended for the test.';
+  write('data/terms.json', list);
+  build([AT_3]);
+  const after = json('data/puzzles.json').puzzles;
+  assert.deepEqual(after[0], before[0]);
+  assert.ok(after[9].hint.endsWith('Appended for the test.'));
+  // and it cannot lose its term
+  list.find((t) => slugify(t.term) === decode(before[0].termId)).term += ' renamed';
+  write('data/terms.json', list);
+  refused(() => build([AT_3]), /Frozen puzzle #1 points to/);
+}));
+test('--redeal keeps everything frozen and keeps the spacing rules after it', () => throwaway(({ json, build }) => {
+  const before = json('data/puzzles.json').puzzles;
+  build(['--redeal', '--as-of=2026-12-20T12:00:00Z']);        // frozen through #21
+  const after = json('data/puzzles.json').puzzles;
+  assert.deepEqual(after.slice(0, 21), before.slice(0, 21));
+  assert.deepEqual(after.map((p) => p.id).sort(), before.map((p) => p.id).sort());
+  const m = measure(after.map((p) => decode(p.answer).length));
+  assert.deepEqual(m.longRuns, []);
+  assert.ok(m.thinWindows[0] > m.longDays.at(-2));
+}));
 test('seeded shuffle', () => {
   const list = [...Array(50).keys()];
   assert.deepEqual(core.seededShuffle(list, 'a'), core.seededShuffle(list, 'a'));
@@ -216,8 +273,35 @@ test('TPS: the leading "The" counts as an initial', () => {
 test('a clean case is left alone', () => {
   const p = entry('QZX (Quiet Zebra Xylophone)', 'A noisy animal that never plays.', 'A made-up entry used only to check that nothing is hidden here.');
   assert.deepEqual([p.reasons, p.hint, p.shown], [[], p.plain, []]);
-  // two of three words is not all of them
-  assert.deepEqual(hideExpansion('The world has plenty of evidence for this claim.', ['Real World Evidence']).shown, []);
+  // one word of three is not enough
+  assert.deepEqual(hideExpansion('The world has plenty of room for this claim.', ['Real World Evidence']).shown, []);
+});
+test('how many words give a parenthetical away', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(wordsNeeded), [1, 2, 2, 3, 4, 4]);
+});
+test('all but one: two of three words are enough, one of two is not', () => {
+  const hint = hideExpansion('The world has plenty of evidence for this claim.', ['Real World Evidence']);
+  assert.equal(hint.hint, `The ${R} has plenty of ${R} for this claim.`);
+  assert.equal(hint.problem, null);
+  assert.deepEqual(hideExpansion('How long a response is expected to last here.', ['Duration of Response']).shown, []);
+  assert.deepEqual(expansionsShown('A federal agency for disease control and public safety.', ['Centers for Disease Control and Prevention']), []);
+  assert.equal(expansionsShown('It works on disease control and prevention.', ['Centers for Disease Control and Prevention']).length, 1);
+  const pitch = entry('QZX (Quiet Zebra Xylophone)', 'The zebra plays a xylophone.', 'A made-up entry used only in this test.');
+  assert.deepEqual(pitch.reasons, ['Pitch clue: 2 of the 3 words of "Quiet Zebra Xylophone" appear']);
+});
+test('two thirds in the Reality: hidden when enough is left to read, held when not', () => {
+  const hidden = entry('QZX (Quiet Zebra Xylophone)', 'Nothing to see.', 'An animal such as a zebra, asked to play a xylophone for an hour.');
+  assert.deepEqual([hidden.reasons, hidden.hint], [[], `An animal such as a ${R}, asked to play a ${R} for an hour.`]);
+  const held = entry('QZX (Quiet Zebra Xylophone)', 'Nothing to see.', 'Zebra, xylophone, zebra, xylophone, and the zebra once more at the end of it.');
+  assert.ok(held.reasons.some((r) => /5 bars/.test(r)), held.reasons);
+});
+test('a phrase read and allowed releases only the initials match it names', () => {
+  const p = puzzleFor('PBM');
+  assert.deepEqual(p.reasons, []);
+  assert.ok(p.clue.includes('prices between manufacturers'));
+  assert.deepEqual(expansionsShown(p.hint, ['Pharmacy Benefit Manager']), []);
+  assert.ok(data.puzzles.some((x) => decode(x.answer) === 'PBM'));
+  assert.ok(spelledOut(p.clue, 'PBM'), 'the check itself still sees it');
 });
 test('a Reality that holds every expansion word gets them hidden', () => {
   const p = entry('QZX (Quiet Zebra Xylophone)', 'Nothing to see.', 'An instrument kept quietly beside the zebra enclosure, where xylophones are rarely heard by anyone.');
@@ -233,18 +317,24 @@ test('held: too many bars, too few words left, or every word in the Pitch', () =
   const thin = entry('QZX (Quiet Zebra Xylophone)', 'Nothing to see.', 'A quiet zebra with a xylophone.');
   assert.ok(thin.reasons.some((r) => /3 readable words/.test(r)), thin.reasons);
   const pitch = entry('QZX (Quiet Zebra Xylophone)', 'The zebra plays its xylophone quietly.', 'A made-up entry used only in this test.');
-  assert.ok(pitch.reasons.includes('Pitch clue: every word of "Quiet Zebra Xylophone" appears'), pitch.reasons);
+  assert.ok(pitch.reasons.includes('Pitch clue: 3 of the 3 words of "Quiet Zebra Xylophone" appear'), pitch.reasons);
   for (const answer of ['EHR', 'EMA', 'MLR', 'TRAE', 'PHQ']) assert.ok(puzzleFor(answer).reasons.length, answer);
 });
 test('hiding words never releases a puzzle the other checks hold', () => {
-  for (const answer of ['DTC', 'MBC', 'PBM', 'TPP']) assert.ok(puzzleFor(answer).reasons.some((r) => /initials/.test(r)), answer);
+  for (const answer of ['DTC', 'MBC', 'TPP']) assert.ok(puzzleFor(answer).reasons.some((r) => /initials/.test(r)), answer);
 });
-test('no published puzzle shows every expansion word, in clue or hint', () => {
+test('no published puzzle shows enough expansion words to give itself away', () => {
   const bySlug = new Map(derive(terms).eligible.map((p) => [p.slug, p]));
   for (const x of data.puzzles) {
     const names = (bySlug.get(decode(x.termId)).name.match(/\([^()]*\)/g) || []).map((n) => n.slice(1, -1));
     assert.deepEqual([...expansionsShown(x.clue, names), ...expansionsShown(x.hint, names)], [], `#${x.number}`);
   }
+});
+
+test('the reading list finds abbreviations spelled out beside their words', () => {
+  const found = abbreviations('Also goes by OL (Opinion Leader), TL (Thought Leader), or KEE. See Prescribing Information (PI) and AFP (#### for Production).');
+  assert.deepEqual(found.map((a) => a.short).sort(), ['AFP', 'OL', 'PI', 'TL']);
+  assert.deepEqual(abbreviations('A plain sentence (with an aside) about the FDA.'), []);
 });
 
 // ---------- Schedule ----------

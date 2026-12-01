@@ -10,6 +10,12 @@ export const PUZZLE_SEED = 'rxplained-redacted-v1';
 // Term slugs from private/puzzle_review.md that a person has read and cleared for publication.
 export const APPROVED = [];
 
+// Initials matches a person has read and judged to be ordinary wording. slug: [phrases]. Only the
+// initials check ignores them; every other rule still applies.
+export const ALLOWED = {
+  'pbm-pharmacy-benefit-manager': ['prices between manufacturers'],
+};
+
 // Held by a person: leaks the automatic checks cannot see. slug: reason (shown in private/puzzle_review.md).
 export const HOLD = {
   phrma: 'Hint 2 gives the full organization name, whose letters make up the answer in a way the initials check cannot see.',

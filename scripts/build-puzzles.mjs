@@ -139,6 +139,19 @@ export function hideExpansion(hint, expansions) {
   return { hint: out, shown, problem };
 }
 
+// ---------- Abbreviations spelled out beside their words ----------
+// "OL (Opinion Leader)" or "Opinion Leader (OL)": an abbreviation with words in the brackets
+// beside it, either way round. Used by the build (a hit holds the puzzle) and by the reading list.
+const ABBREVIATION = '[A-Z][A-Za-z0-9&/+-]*[A-Z0-9][A-Za-z0-9&/+-]*';
+export function abbreviations(text) {
+  const found = [];
+  const before = new RegExp(`(?<![A-Za-z0-9])(${ABBREVIATION})\\s*\\(([^()]*[a-z]{2}[^()]*)\\)`, 'g');
+  const after = new RegExp(`((?:[A-Z][A-Za-z-]*[ -](?:(?:of|for|and|the|to|in|&)[ -])*){1,5}[A-Za-z-]*)\\s*\\((${ABBREVIATION})s?\\b[^()]*\\)`, 'g');
+  for (const m of text.matchAll(before)) found.push({ text: m[0], short: m[1], long: m[2] });
+  for (const m of text.matchAll(after)) found.push({ text: m[0], short: m[2], long: m[1] });
+  return found;
+}
+
 // ---------- Leak checks on what a player can see ----------
 const MINOR = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'with']);
 
@@ -186,8 +199,12 @@ export function leaks(text, c, allowed = []) {
     const hit = (visible.match(WORD) || []).find((w) => w.toLowerCase().includes(stem));
     if (hit) reasons.push(`stem "${stem}" survives (in "${hit}")`);
   }
-  const inside = (visible.match(WORD) || []).find((w) => w.includes(c.answer) || new RegExp(`^${c.answer}$`, 'i').test(w));
+  const inside = (visible.match(WORD) || []).find((w) => w.includes(c.answer) || answerWord(c.answer).test(w));
   if (inside) reasons.push(`answer survives (in "${inside}")`);
+  // Another abbreviation spelled out beside its words (from a different term, or the same one under
+  // another name). Where the words overlap the answer's own, hiding them can make it read like the answer.
+  const spelledAbbreviation = abbreviations(text.split(REDACT).join('####'))[0];
+  if (spelledAbbreviation) reasons.push(`another abbreviation is spelled out ("${spelledAbbreviation.text}")`);
   for (const e of c.expansions) {
     const re = expansionPattern(e);
     const m = re && visible.match(re);

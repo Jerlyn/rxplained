@@ -7,9 +7,9 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import core from '../js/play-core.js';
-import { candidate, contentWords, derive, expansionsShown, hideExpansion, sameStem, slugify, spelledOut, wordsNeeded } from '../scripts/build-puzzles.mjs';
+import { abbreviations, candidate, contentWords, derive, expansionsShown, hideExpansion, leaks, sameStem, slugify, spelledOut, wordsNeeded } from '../scripts/build-puzzles.mjs';
 import { earliestDate, frozenThrough } from '../scripts/frozen.mjs';
-import { abbreviations } from '../scripts/review-next.mjs';
+import { leaksIn, sweep } from '../scripts/sweep.mjs';
 import { deal, measure } from '../scripts/deal.mjs';
 
 const root = new URL('..', import.meta.url);
@@ -335,6 +335,59 @@ test('the reading list finds abbreviations spelled out beside their words', () =
   const found = abbreviations('Also goes by OL (Opinion Leader), TL (Thought Leader), or KEE. See Prescribing Information (PI) and AFP (#### for Production).');
   assert.deepEqual(found.map((a) => a.short).sort(), ['AFP', 'OL', 'PI', 'TL']);
   assert.deepEqual(abbreviations('A plain sentence (with an aside) about the FDA.'), []);
+});
+
+// ---------- Leaks a player can see: answer, ending, other abbreviations, other expansions ----------
+const AFD = candidate({ term: 'AFD (Approved for Distribution)' });
+test('leak (a): the answer as a whole word, in any case', () => {
+  for (const text of ['Cleared as AFD today.', 'Cleared as afd today.', 'Cleared (AFD).']) {
+    assert.ok(leaks(text, AFD).some((r) => /^answer survives/.test(r)), text);
+    assert.ok(leaksIn(text, 'AFD').some((h) => h.rule === 'a'), text);
+  }
+  assert.deepEqual(leaks('Cleared for release, then dispatched.', AFD), []);
+  assert.deepEqual(leaksIn('Afdoc and the afds-of-old are other words.', 'AFD').filter((h) => h.rule === 'a'), []);
+});
+test('leak (b): the answer with a plural or possessive ending', () => {
+  for (const text of ['Several AFDs are waiting.', 'The AFD’s status.', "The afd's status.", 'Two afds.']) {
+    assert.ok(leaks(text, AFD).some((r) => /^answer survives/.test(r)), text);
+    assert.ok(leaksIn(text, 'AFD').some((h) => h.rule === 'b'), text);
+  }
+});
+test('leak (c): another abbreviation spelled out beside its words, either way round', () => {
+  for (const text of ['It follows AFP (Approved for Production).', 'It follows Approved for Production (AFP).', 'It follows AFP (#### for Production).']) {
+    const bars = text.split('####').join(core.REDACT);
+    assert.ok(leaks(bars, AFD).some((r) => /^another abbreviation is spelled out/.test(r)), text);
+    assert.ok(leaksIn(bars, 'AFD').some((h) => h.rule === 'c'), text);
+  }
+  assert.deepEqual(leaks('A plain sentence (with an aside) about review.', AFD), []);
+});
+test('leak (c): the case that got through, held before and after the words are hidden', () => {
+  const sibling = [
+    { term: 'AFP (Approved For Production)', category: 'Behind the Ad', playful: 'The magic words for a draft.', real: 'A status denoting that an item has been approved to move into production.' },
+    { term: 'AFD (Approved for Distribution)', category: 'Behind the Ad', playful: 'The finish line, one step past AFP.',
+      real: 'A status that the piece has completed review and approval and is cleared for distribution, the step after AFP (Approved for Production).' },
+  ];
+  const { eligible } = derive(sibling);
+  const afd = eligible.find((p) => p.answer === 'AFD');
+  assert.ok(afd.reasons.some((r) => /^Hint 2: another abbreviation/.test(r)), afd.reasons.join('; '));
+  assert.ok(afd.hint.includes(core.REDACT));
+  assert.equal(eligible.find((p) => p.answer === 'AFP').reasons.length, 0);
+});
+test('leak (d): words that spell the answer, from an expansion the term does not give', () => {
+  const found = leaks('Think of an Approved Fast Decision.', AFD);
+  assert.ok(found.some((r) => /^initials spell out/.test(r)), found.join('; '));
+  assert.ok(leaksIn('Think of an Approved Fast Decision.', 'AFD').some((h) => h.rule === 'd'));
+  assert.deepEqual(leaksIn('Think of a decision approved quickly.', 'AFD').filter((h) => h.rule === 'd'), []);
+});
+test('the sweep reads clues and hints of every scheduled puzzle, and says where', () => {
+  const answer = (a) => Buffer.from(a).toString('base64');
+  const hits = sweep([{ number: 7, answer: answer('AFD'), clue: 'Clean line.', hint: `Past AFP (${core.REDACT} for Production) and two AFDs.` }]);
+  assert.deepEqual(hits.map((h) => `${h.number} ${h.part} ${h.rule}`).sort(), ['7 Hint 2 b', '7 Hint 2 c']);
+});
+test('every scheduled puzzle, frozen or not, is clean unless a person has allowed the phrase', () => {
+  const allowed = new Set(['PBM']);   // its one initials phrase is in ALLOWED, read by a person
+  const bad = sweep(data.puzzles).filter((h) => !(allowed.has(decode(data.puzzles[h.number - 1].answer)) && h.rule === 'd'));
+  assert.deepEqual(bad, []);
 });
 
 // ---------- Schedule ----------

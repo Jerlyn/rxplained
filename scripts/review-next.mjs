@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import core from '../js/play-core.js';
-import { contentWords, sameStem, slugify } from './build-puzzles.mjs';
+import { abbreviations, contentWords, sameStem, slugify } from './build-puzzles.mjs';
 import { earliestDate, frozenThrough } from './frozen.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -13,17 +13,7 @@ const COUNT = 21;
 const decode = (s) => Buffer.from(s, 'base64').toString('utf8');
 const shown = (s) => s.split(core.REDACT).join('####');
 
-// "OL (Opinion Leader)" or "Opinion Leader (OL)": an abbreviation with words in the brackets
-// beside it, either way round. Returns the matching stretch of text.
-const ABBREVIATION = '[A-Z][A-Za-z0-9&/+-]*[A-Z0-9][A-Za-z0-9&/+-]*';
-export function abbreviations(text) {
-  const found = [];
-  const before = new RegExp(`(?<![A-Za-z0-9])(${ABBREVIATION})\\s*\\(([^()]*[a-z]{2}[^()]*)\\)`, 'g');
-  const after = new RegExp(`((?:[A-Z][A-Za-z-]*[ -](?:(?:of|for|and|the|to|in|&)[ -])*){1,5}[A-Za-z-]*)\\s*\\((${ABBREVIATION})s?\\b[^()]*\\)`, 'g');
-  for (const m of text.matchAll(before)) found.push({ text: m[0], short: m[1], long: m[2] });
-  for (const m of text.matchAll(after)) found.push({ text: m[0], short: m[2], long: m[1] });
-  return found;
-}
+export { abbreviations };
 
 // Does the stretch point at the puzzle's own answer?
 function overlap(a, term, answer) {

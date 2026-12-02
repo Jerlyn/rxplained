@@ -9,7 +9,8 @@
     "watch:css": "tailwindcss -i src/styles/main.css -o css/app.css --watch",
     "build:puzzles": "node scripts/build-puzzles.mjs",
     "review": "node scripts/review-next.mjs",
-    "test": "node --test tests/redacted.test.mjs"
+    "test": "node --test tests/redacted.test.mjs",
+    "sweep": "node scripts/sweep.mjs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",

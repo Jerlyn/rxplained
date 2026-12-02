@@ -22,6 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import core from '../js/play-core.js';
 import { deal, measure } from './deal.mjs';
+import { pairs, spread } from './leakguard.mjs';
 import { earliestDate, frozenThrough } from './frozen.mjs';
 import { ALLOWED, APPROVED, HOLD, PUZZLE_EPOCH, PUZZLE_SEED } from './puzzle-config.mjs';
 
@@ -304,13 +305,25 @@ function build({ redeal = false, redealAfter = null, asOf = null } = {}) {
     const old = published.slice(0, frozen).find((p) => p.id === id);
     return old ? Buffer.from(old.answer, 'base64').toString('utf8').length : byId.get(id).answer.length;
   };
+  // What a player can see of each puzzle, for the checks between puzzles. Frozen ones as published.
+  const describe = (id) => {
+    const old = published.slice(0, frozen).find((p) => p.id === id);
+    if (old) return { answer: Buffer.from(old.answer, 'base64').toString('utf8'), text: `${old.clue} ${old.hint}` };
+    const p = byId.get(id);
+    return { answer: p.answer, text: `${p.clue} ${p.hint}` };
+  };
   let order;
   if (keep === null) order = [...previous.order, ...fresh];
   else {
     const item = (id) => ({ id, letters: letters(id) });
     const rest = [...previous.order.slice(keep).filter((id) => byId.has(id)), ...fresh];
     order = [...fixed, ...deal(fixed.map(item), rest.map(item), PUZZLE_SEED).map((p) => p.id)];
+    // Then swap puzzles of the same length class, after the fixed ones, so that no answer shows in
+    // the fortnight of clues before it and answers sharing a stem are two weeks apart.
+    const info = Object.fromEntries(order.map((id) => [id, describe(id)]));
+    order = spread(order, info, fixed.length).order;
   }
+  const between = pairs(order, Object.fromEntries(order.map((id) => [id, describe(id)])));
 
   const puzzles = order.map((id, i) => {
     if (i < frozen) return published[i];
@@ -361,6 +374,12 @@ function build({ redeal = false, redealAfter = null, asOf = null } = {}) {
     '| Week | Puzzles | From | 3 letters | 4 letters | 5 to 8 letters |',
     '|---|---|---|---|---|---|',
     ...m.weeks.map((w, i) => `| ${i + 1} | #${w.from} to #${w.to} | ${day(w.from)} | ${w.three} | ${w.four} | ${w.long} |`),
+    '',
+    '## Between puzzles',
+    '',
+    'No answer shows as a word in the clue or hint of a puzzle in the 14 days before it, and answers that share their first four letters are at least 14 days apart. Pairs that could not be separated by swapping puzzles after the fixed ones (frozen or kept) are listed here.',
+    '',
+    ...(between.length ? between.map((b) => `- ${b.kind === 'shows' ? `#${b.from}'s clue or hint shows the answer of #${b.to}` : `#${b.from} and #${b.to} share a stem`}, ${b.gap} ${b.gap === 1 ? 'day' : 'days'} apart (${day(b.from)}, ${day(b.to)})`) : ['- none']),
     '',
     '## Left out: several terms in one name',
     '',

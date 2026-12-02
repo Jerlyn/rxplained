@@ -63,6 +63,24 @@
     return out;
   }
 
+  // A saved game is { id, guesses } under rx_red_<number>. It belongs to one puzzle: if the puzzle
+  // in that slot has been replaced, or any saved guess is the wrong length for it, the saved game is
+  // ignored without a word. A legacy array (no id: saved before this release) is kept only for puzzle
+  // numbers that had already reached players and could not change; it cannot be told apart from a
+  // game saved for a puzzle that was later replaced, so anything above LEGACY_THROUGH is dropped.
+  // Release 28 went out when puzzles up to #3 were frozen (UTC+14).
+  const LEGACY_THROUGH = 3;
+  function restoreGame(stored, puzzle) {
+    let list = null;
+    if (Array.isArray(stored)) list = puzzle.number <= LEGACY_THROUGH ? stored : null;
+    else if (stored && typeof stored === 'object' && typeof stored.id === 'string' && stored.id === puzzle.id) list = stored.guesses;
+    if (!Array.isArray(list) || list.some((g) => typeof g !== 'string' || g.length !== puzzle.answer.length || !/^[A-Z]+$/.test(g))) return [];
+    return validGuesses(list, puzzle.answer);
+  }
+  function packGame(puzzle, guesses) {
+    return { id: puzzle.id, guesses };
+  }
+
   function letterSummary(guesses, answer) {
     const inTerm = new Set();
     const tried = new Set();
@@ -192,7 +210,7 @@
 
   return {
     MAX_GUESSES, SHELF_HINT_AFTER, REALITY_HINT_AFTER, LINES_PER_DAY, LINE_MIN, LINE_MAX, REDACT, GLYPH, MEANING,
-    scoreGuess, cleanGuess, describeGuess, gameState, validGuesses, letterSummary, shareText,
+    scoreGuess, cleanGuess, describeGuess, gameState, validGuesses, LEGACY_THROUGH, restoreGame, packGame, letterSummary, shareText,
     dayStamp, dateKey, puzzleNumber, schedule,
     hashString, seededRandom, seededShuffle,
     sentences, usableLine, dailyLines,

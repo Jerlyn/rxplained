@@ -93,7 +93,7 @@
     const puzzle = valid ? puzzles[asked - 1] : today.today ? puzzles[today.today - 1] : null;
     let term = null;                              // from the dictionary, needed once the game ends
     const length = puzzle ? puzzle.answer.length : 0;
-    const guesses = () => core.validGuesses(read(guessKey(puzzle.number)), puzzle.answer);
+    const guesses = () => core.restoreGame(read(guessKey(puzzle.number)), puzzle);
 
     let intro = '';
     if (raw !== null && !valid) intro = `<p class="warn" role="note">That puzzle isn’t unlocked.${puzzle ? ' Here is today’s.' : ''}</p>`;
@@ -131,7 +131,7 @@
     function renderCollection() {
       const have = Math.min(decodedTerms().size, total);
       const items = puzzles.slice(0, today.unlocked).map((p) => {
-        const list = core.validGuesses(read(guessKey(p.number)), p.answer);
+        const list = core.restoreGame(read(guessKey(p.number)), p);
         const state = core.gameState(list, p.answer);
         const status = state.won ? `Decoded in ${list.length}/${core.MAX_GUESSES}` : state.lost ? 'Missed' : list.length ? 'In progress' : 'Not played';
         const here = puzzle && p.number === puzzle.number ? ' aria-current="true"' : '';
@@ -261,7 +261,7 @@
       const list = guesses();                       // another tab may have moved on
       if (core.gameState(list, puzzle.answer).done) { render(); $('red-result-h').focus(); return; }
       list.push(word);
-      write(guessKey(puzzle.number), list);
+      write(guessKey(puzzle.number), core.packGame(puzzle, list));
       const state = core.gameState(list, puzzle.answer);
       if (state.won) addDecoded(puzzle.slug);
       input.value = '';

@@ -50,6 +50,8 @@ MAX_DESCRIPTION_LENGTH = 210
 # main() wipes term/ on every run. Legacy slugs are deliberately left out of the sitemap.
 LEGACY_REDIRECTS = {
     "adc-antibody-drug-conjugate": "ADC (Which One? Antibody-Drug Conjugate vs. Art Directors Club vs. Apparent Diffusion Coefficient)",
+    "generic": "Generic Drug / Generic Equivalent",
+    "sample": "Drug Sample / Sampling",
 }
 
 CATEGORIES = [

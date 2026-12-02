@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import core from '../js/play-core.js';
 import { abbreviations, spelledOut } from './build-puzzles.mjs';
 import { earliestDate, frozenThrough } from './frozen.mjs';
+import { pairs } from './leakguard.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const decode = (s) => Buffer.from(s, 'base64').toString('utf8');
@@ -34,6 +35,12 @@ export function leaksIn(text, answer) {
   return found;
 }
 
+// Between puzzles: every pair that breaks the fortnight or stem-spacing rule (see leakguard.mjs).
+export function crossPairs(puzzles) {
+  const info = Object.fromEntries(puzzles.map((p) => [p.id, { answer: decode(p.answer), text: `${p.clue} ${p.hint}` }]));
+  return pairs(puzzles.map((p) => p.id), info);
+}
+
 // puzzles: the published list. Every hit, with the number it is in.
 export function sweep(puzzles) {
   return puzzles.flatMap((p) => {
@@ -49,6 +56,8 @@ function write(asOf) {
   const { epoch, puzzles } = JSON.parse(readFileSync(join(ROOT, 'data/puzzles.json'), 'utf8'));
   const frozen = frozenThrough(epoch, now);
   const hits = sweep(puzzles);
+  const between = crossPairs(puzzles);
+  const day = (n) => { const [y, m, d] = epoch.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n - 1)).toISOString().slice(0, 10); };
   const names = { a: 'answer as a word', b: 'answer with a plural or possessive', c: 'abbreviation spelled out in brackets', d: 'initials spell the answer' };
   mkdirSync(join(ROOT, 'private'), { recursive: true });
   writeFileSync(join(ROOT, 'private/puzzle_sweep.md'), [
@@ -64,8 +73,14 @@ function write(asOf) {
     ...hits.map((h) => `| #${h.number}${h.number <= frozen ? ' (frozen)' : ''} | ${h.part} | ${names[h.rule]} | ${h.text.replace(/\|/g, '/')} |`),
     ...(hits.length ? [] : ['| none | | | |']),
     '',
+    '## Between puzzles',
+    '',
+    'An answer shown as a word in the clue or hint of a puzzle up to 14 days before it, or two answers sharing their first four letters less than 14 days apart.',
+    '',
+    ...(between.length ? between.map((b) => `- ${b.kind === 'shows' ? `#${b.from}${b.from <= frozen ? ' (frozen)' : ''} shows the answer of #${b.to}${b.to <= frozen ? ' (frozen)' : ''}` : `#${b.from} and #${b.to} share a stem`}, ${b.gap} ${b.gap === 1 ? 'day' : 'days'} apart (${day(b.from)}, ${day(b.to)})`) : ['- none']),
+    '',
   ].join('\n'));
-  console.log(`Wrote private/puzzle_sweep.md: ${puzzles.length} puzzles, ${hits.length} hits (${hits.filter((h) => h.number <= frozen).length} in frozen puzzles).`);
+  console.log(`Wrote private/puzzle_sweep.md: ${puzzles.length} puzzles, ${hits.length} hits (${hits.filter((h) => h.number <= frozen).length} in frozen puzzles); ${between.length} pairs between puzzles.`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

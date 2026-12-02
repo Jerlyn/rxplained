@@ -11,6 +11,8 @@ import { abbreviations, candidate, contentWords, derive, expansionsShown, hideEx
 import { earliestDate, frozenThrough } from '../scripts/frozen.mjs';
 import { leaksIn, sweep } from '../scripts/sweep.mjs';
 import { deal, measure } from '../scripts/deal.mjs';
+import { mentions, pairs, spread } from '../scripts/leakguard.mjs';
+import { ALLOWED } from '../scripts/puzzle-config.mjs';
 
 const root = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
@@ -233,7 +235,7 @@ test('--redeal keeps everything frozen and keeps the spacing rules after it', ()
   assert.deepEqual(after.map((p) => p.id).sort(), before.map((p) => p.id).sort());
   const m = measure(after.map((p) => decode(p.answer).length));
   assert.deepEqual(m.longRuns, []);
-  assert.ok(m.thinWindows[0] > m.longDays.at(-2));
+  assert.ok(m.thinWindows.length === 0 || m.thinWindows[0] > m.longDays.at(-2));
 }));
 test('seeded shuffle', () => {
   const list = [...Array(50).keys()];
@@ -332,62 +334,147 @@ test('no published puzzle shows enough expansion words to give itself away', () 
 });
 
 test('the reading list finds abbreviations spelled out beside their words', () => {
-  const found = abbreviations('Also goes by OL (Opinion Leader), TL (Thought Leader), or KEE. See Prescribing Information (PI) and AFP (#### for Production).');
-  assert.deepEqual(found.map((a) => a.short).sort(), ['AFP', 'OL', 'PI', 'TL']);
+  const found = abbreviations('Also goes by OL (Opinion Leader), TL (Thought Leader), or KEE. See Prescribing Information (PI) and QRY (#### Review Yield).');
+  assert.deepEqual(found.map((a) => a.short).sort(), ['OL', 'PI', 'QRY', 'TL']);
   assert.deepEqual(abbreviations('A plain sentence (with an aside) about the FDA.'), []);
 });
 
 // ---------- Leaks a player can see: answer, ending, other abbreviations, other expansions ----------
-const AFD = candidate({ term: 'AFD (Approved for Distribution)' });
+const QRX_TERM = candidate({ term: 'QRX (Quarterly Review Exchange)' });
 test('leak (a): the answer as a whole word, in any case', () => {
-  for (const text of ['Cleared as AFD today.', 'Cleared as afd today.', 'Cleared (AFD).']) {
-    assert.ok(leaks(text, AFD).some((r) => /^answer survives/.test(r)), text);
-    assert.ok(leaksIn(text, 'AFD').some((h) => h.rule === 'a'), text);
+  for (const text of ['Cleared as QRX today.', 'Cleared as qrx today.', 'Cleared (QRX).']) {
+    assert.ok(leaks(text, QRX_TERM).some((r) => /^answer survives/.test(r)), text);
+    assert.ok(leaksIn(text, 'QRX').some((h) => h.rule === 'a'), text);
   }
-  assert.deepEqual(leaks('Cleared for release, then dispatched.', AFD), []);
-  assert.deepEqual(leaksIn('Afdoc and the afds-of-old are other words.', 'AFD').filter((h) => h.rule === 'a'), []);
+  assert.deepEqual(leaks('Cleared for release, then dispatched.', QRX_TERM), []);
+  assert.deepEqual(leaksIn('Qrxdoc and the qrxs-of-old are other words.', 'QRX').filter((h) => h.rule === 'a'), []);
 });
 test('leak (b): the answer with a plural or possessive ending', () => {
-  for (const text of ['Several AFDs are waiting.', 'The AFD’s status.', "The afd's status.", 'Two afds.']) {
-    assert.ok(leaks(text, AFD).some((r) => /^answer survives/.test(r)), text);
-    assert.ok(leaksIn(text, 'AFD').some((h) => h.rule === 'b'), text);
+  for (const text of ['Several QRXs are waiting.', 'The QRX’s status.', "The qrx's status.", 'Two qrxs.']) {
+    assert.ok(leaks(text, QRX_TERM).some((r) => /^answer survives/.test(r)), text);
+    assert.ok(leaksIn(text, 'QRX').some((h) => h.rule === 'b'), text);
   }
 });
 test('leak (c): another abbreviation spelled out beside its words, either way round', () => {
-  for (const text of ['It follows AFP (Approved for Production).', 'It follows Approved for Production (AFP).', 'It follows AFP (#### for Production).']) {
+  for (const text of ['It follows QRY (Quarterly Review Yield).', 'It follows Quarterly Review Yield (QRY).', 'It follows QRY (#### Review Yield).']) {
     const bars = text.split('####').join(core.REDACT);
-    assert.ok(leaks(bars, AFD).some((r) => /^another abbreviation is spelled out/.test(r)), text);
-    assert.ok(leaksIn(bars, 'AFD').some((h) => h.rule === 'c'), text);
+    assert.ok(leaks(bars, QRX_TERM).some((r) => /^another abbreviation is spelled out/.test(r)), text);
+    assert.ok(leaksIn(bars, 'QRX').some((h) => h.rule === 'c'), text);
   }
-  assert.deepEqual(leaks('A plain sentence (with an aside) about review.', AFD), []);
+  assert.deepEqual(leaks('A plain sentence (with an aside) about review.', QRX_TERM), []);
 });
 test('leak (c): the case that got through, held before and after the words are hidden', () => {
   const sibling = [
-    { term: 'AFP (Approved For Production)', category: 'Behind the Ad', playful: 'The magic words for a draft.', real: 'A status denoting that an item has been approved to move into production.' },
-    { term: 'AFD (Approved for Distribution)', category: 'Behind the Ad', playful: 'The finish line, one step past AFP.',
-      real: 'A status that the piece has completed review and approval and is cleared for distribution, the step after AFP (Approved for Production).' },
+    { term: 'QRY (Quarterly Review Yield)', category: 'Behind the Ad', playful: 'The magic words for a draft.', real: 'A status denoting that an item has moved into the next stage.' },
+    { term: 'QRX (Quarterly Review Exchange)', category: 'Behind the Ad', playful: 'The finish line, one step past QRY.',
+      real: 'A status that the piece has completed review and is cleared for release, the step after QRY (Quarterly Review Yield).' },
   ];
   const { eligible } = derive(sibling);
-  const afd = eligible.find((p) => p.answer === 'AFD');
+  const afd = eligible.find((p) => p.answer === 'QRX');
   assert.ok(afd.reasons.some((r) => /^Hint 2: another abbreviation/.test(r)), afd.reasons.join('; '));
   assert.ok(afd.hint.includes(core.REDACT));
-  assert.equal(eligible.find((p) => p.answer === 'AFP').reasons.length, 0);
+  assert.equal(eligible.find((p) => p.answer === 'QRY').reasons.length, 0);
 });
 test('leak (d): words that spell the answer, from an expansion the term does not give', () => {
-  const found = leaks('Think of an Approved Fast Decision.', AFD);
+  const found = leaks('Think of a Quick Rapid Xylophone.', QRX_TERM);
   assert.ok(found.some((r) => /^initials spell out/.test(r)), found.join('; '));
-  assert.ok(leaksIn('Think of an Approved Fast Decision.', 'AFD').some((h) => h.rule === 'd'));
-  assert.deepEqual(leaksIn('Think of a decision approved quickly.', 'AFD').filter((h) => h.rule === 'd'), []);
+  assert.ok(leaksIn('Think of a Quick Rapid Xylophone.', 'QRX').some((h) => h.rule === 'd'));
+  assert.deepEqual(leaksIn('Think of something done quickly.', 'QRX').filter((h) => h.rule === 'd'), []);
 });
 test('the sweep reads clues and hints of every scheduled puzzle, and says where', () => {
   const answer = (a) => Buffer.from(a).toString('base64');
-  const hits = sweep([{ number: 7, answer: answer('AFD'), clue: 'Clean line.', hint: `Past AFP (${core.REDACT} for Production) and two AFDs.` }]);
+  const hits = sweep([{ number: 7, answer: answer('QRX'), clue: 'Clean line.', hint: `Past QRY (${core.REDACT} Review Yield) and two QRXs.` }]);
   assert.deepEqual(hits.map((h) => `${h.number} ${h.part} ${h.rule}`).sort(), ['7 Hint 2 b', '7 Hint 2 c']);
 });
 test('every scheduled puzzle, frozen or not, is clean unless a person has allowed the phrase', () => {
-  const allowed = new Set(['PBM']);   // its one initials phrase is in ALLOWED, read by a person
-  const bad = sweep(data.puzzles).filter((h) => !(allowed.has(decode(data.puzzles[h.number - 1].answer)) && h.rule === 'd'));
+  const allowed = new Set(Object.keys(ALLOWED));   // an initials phrase in ALLOWED was read by a person
+  const bad = sweep(data.puzzles).filter((h) => !(allowed.has(decode(data.puzzles[h.number - 1].termId)) && h.rule === 'd'));
   assert.deepEqual(bad, []);
+});
+
+// ---------- Between puzzles: no answer in the fortnight of clues before it; stems two weeks apart ----------
+const box = (answer, text) => ({ answer, text });
+const info = (rows) => Object.fromEntries(Object.entries(rows).map(([id, [answer, text]]) => [id, box(answer, text)]));
+test('an answer on show: as a word, with an ending, or at the start of a longer word', () => {
+  assert.ok(mentions('Your QRX is here.', 'QRX'));
+  assert.ok(mentions('Two qrxs and the QRX’s status.', 'QRX'));
+  assert.ok(!mentions('The qrxdoc is not it.', 'QRX'));
+  assert.ok(mentions('Orbits, orbiting and more.', 'ORBIT'));
+  assert.ok(!mentions('An orb is not a bit.', 'ORBIT'));
+  assert.ok(!mentions(`The ${core.REDACT} is hidden.`, 'ORBIT'));
+});
+test('pairs: only an earlier text showing a later answer inside 14 days, and stems under 14 days', () => {
+  const data = info({ a: ['AAA', 'No mention.'], b: ['BBBBB', 'See bbbbbs.'], c: ['ORBIT', 'Plain.'], d: ['ORBITAL', 'Plain.'] });
+  assert.deepEqual(pairs(['b', 'a'], data), []);                          // a later text showing an earlier answer is fine
+  assert.deepEqual(pairs(['a', 'b'], data), []);                          // b names itself, not a
+  const shown = info({ a: ['AAA', 'Mentions BBBBB.'], b: ['BBBBB', 'Plain.'] });
+  assert.deepEqual(pairs(['a', 'b'], shown), [{ kind: 'shows', from: 1, to: 2, gap: 1 }]);
+  const far = ['a', ...Array.from({ length: 14 }, (_, i) => `x${i}`), 'b'];
+  assert.deepEqual(pairs(far, { ...shown, ...Object.fromEntries(far.filter((id) => id.startsWith('x')).map((id) => [id, box(id.toUpperCase().padEnd(3, 'Z'), 'Plain.')])) }), []);
+  assert.deepEqual(pairs(['c', 'd'], data), [{ kind: 'stem', from: 1, to: 2, gap: 1 }]);
+});
+test('spread: swaps within a length class, never a fixed puzzle, and lists what it cannot fix', () => {
+  const rows = { f: ['FFF', 'Mentions GGG.'], g: ['GGG', 'Plain.'], j: ['JJJJ', 'Plain.'] };
+  const order = ['f', 'g', ...Array.from({ length: 20 }, (_, i) => { rows[`x${i}`] = [`X${String(i).padStart(2, '0')}`, 'Plain.']; return `x${i}`; }), 'j'];
+  const out = spread(order, info(rows), 1);                                  // #1 is fixed; GGG sits right after it
+  assert.equal(out.order[0], 'f');
+  assert.deepEqual([...out.order].sort(), [...order].sort());
+  assert.equal(out.order.at(-1), 'j');                                         // the 4-letter answer stays in its class
+  assert.deepEqual(out.left, []);
+  assert.ok(out.order.indexOf('g') > 14);
+  const stuck = spread(['f', 'g'], info(rows), 2);                              // both fixed: nothing can move
+  assert.deepEqual(stuck.left, [{ kind: 'shows', from: 1, to: 2, gap: 1 }]);
+});
+test('spread: answers sharing a stem end up at least 14 days apart', () => {
+  const rows = { l1: ['ORBIT', 'Plain.'], l2: ['ORBITAL', 'Plain.'] };
+  const order = ['l1', 'l2', ...Array.from({ length: 18 }, (_, i) => { rows[`y${i}`] = [`${String.fromCharCode(65 + i)}${String.fromCharCode(66 + i)}CDE`, 'Plain.']; return `y${i}`; })];
+  assert.equal(pairs(order, info(rows)).filter((p) => p.kind === 'stem').length, 1);
+  const out = spread(order, info(rows), 0);
+  assert.deepEqual(pairs(out.order, info(rows)), []);
+  assert.ok(Math.abs(out.order.indexOf('l1') - out.order.indexOf('l2')) >= 14);
+});
+test('the published schedule: no answer shows in the 14 days before it, except one frozen pair', () => {
+  const infoOf = Object.fromEntries(data.puzzles.map((p) => [p.id, { answer: decode(p.answer), text: `${p.clue} ${p.hint}` }]));
+  const found = pairs(data.puzzles.map((p) => p.id), infoOf);
+  assert.deepEqual(found.map((p) => `${p.kind} ${p.from}>${p.to}`), ['shows 3>6']);
+});
+
+// ---------- Saved games belong to one puzzle ----------
+const game = (number, id, answer) => ({ number, id, answer });
+test('a saved game with the same id is restored', () => {
+  const puzzle = game(9, 'rAAA', 'WIDOW');
+  const saved = core.packGame(puzzle, ['DIDDO', 'ALLOW']);
+  assert.deepEqual(saved, { id: 'rAAA', guesses: ['DIDDO', 'ALLOW'] });
+  assert.deepEqual(core.restoreGame(JSON.parse(JSON.stringify(saved)), puzzle), ['DIDDO', 'ALLOW']);
+  assert.deepEqual(core.restoreGame(core.packGame(puzzle, ['DIDDO', 'WIDOW']), puzzle), ['DIDDO', 'WIDOW']);
+});
+test('a saved game with another id is discarded, even when every guess is the right length', () => {
+  const replacement = game(9, 'rBBB', 'ABLER');
+  assert.deepEqual(core.restoreGame({ id: 'rAAA', guesses: ['DIDDO', 'ALLOW'] }, replacement), []);
+});
+test('a saved game with a guess of the wrong length is discarded whole', () => {
+  const puzzle = game(9, 'rAAA', 'WIDOW');
+  assert.deepEqual(core.restoreGame({ id: 'rAAA', guesses: ['DIDDO', 'FDA'] }, puzzle), []);
+  assert.deepEqual(core.restoreGame({ id: 'rAAA', guesses: ['didd0'] }, puzzle), []);
+  assert.deepEqual(core.restoreGame({ id: 'rAAA' }, puzzle), []);
+});
+test('a legacy array is kept at or below the frozen number of this release, dropped above it', () => {
+  assert.equal(core.LEGACY_THROUGH, 3);
+  assert.deepEqual(core.restoreGame(['DIDDO'], game(core.LEGACY_THROUGH, 'rAAA', 'WIDOW')), ['DIDDO']);
+  assert.deepEqual(core.restoreGame(['DIDDO'], game(core.LEGACY_THROUGH + 1, 'rAAA', 'WIDOW')), []);
+  assert.deepEqual(core.restoreGame(['DIDDO'], game(core.LEGACY_THROUGH, 'rAAA', 'FDA')), []);
+});
+test('a same-length replacement does not inherit the old puzzle’s guesses', () => {
+  const old = game(20, 'rOLD', 'WIDOW');
+  const next = game(20, 'rNEW', 'SWOTS');
+  const stored = JSON.parse(JSON.stringify(core.packGame(old, ['DIDDO'])));
+  assert.deepEqual(core.restoreGame(stored, old), ['DIDDO']);
+  assert.deepEqual(core.restoreGame(stored, next), []);
+  assert.deepEqual(core.restoreGame(['DIDDO'], next), []);       // a legacy array above the boundary
+});
+test('the decoded collection is never read or written by the game store', () => {
+  assert.doesNotMatch(read('js/play-core.js'), /rx_decoded/);
+  assert.match(read('js/play.js'), /write\(DECODED_KEY, \[\.\.\.set\]\)/);
 });
 
 // ---------- Schedule ----------
@@ -402,7 +489,7 @@ test('the published schedule is spread out until the longer answers run out', ()
   assert.deepEqual(m.longRuns, []);
   assert.equal(m.longDays.length, letters.filter((n) => n >= 5).length);
   // every window that can still hold two of the remaining long answers does
-  assert.ok(m.thinWindows[0] > m.longDays.at(-2), `first thin window #${m.thinWindows[0]}`);
+  assert.ok(m.thinWindows.length === 0 || m.thinWindows[0] > m.longDays.at(-2), `first thin window #${m.thinWindows[0]}`);
 });
 const pool = (counts) => core.seededShuffle(Object.entries(counts).flatMap(([n, c]) => Array.from({ length: c }, (_, i) => ({ id: `${n}-${i}`, letters: Number(n) }))), 'pool');
 const letters = (list) => list.map((p) => p.letters);

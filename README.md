@@ -1,6 +1,6 @@
 # RxPlained
 
-The pharmaceutical advertising dictionary — 394 terms from inside the industry, decoded with a sense of humor. Search from anywhere, browse by category or letter, read either side or both, and get a new Word of the Day, every day, automatically.
+The pharmaceutical advertising dictionary — 402 terms from inside the industry, decoded with a sense of humor. Search from anywhere, browse by category or letter, read either side or both, and get a new Word of the Day, every day, automatically.
 
 ## What's here
 
@@ -20,7 +20,7 @@ rxplained/
 ├── js/play-core.js         # Game rules and dates (no DOM): used by the browser, tests and build
 ├── js/play.js              # Play hub, Redacted, Pitch or Reality?
 ├── tests/                  # node --test (npm test)
-├── data/terms.json      # The 394-term dataset — source of truth
+├── data/terms.json      # The 402-term dataset — source of truth
 ├── data/puzzles.json       # Built: what Redacted loads
 ├── data/puzzle-order.json  # Built and committed: the published puzzle order
 ├── private/                # Built, not committed: pool report and held puzzles
@@ -69,7 +69,7 @@ then visit `http://localhost:8000`. (Opening a file with `file://` won't work: `
 
 ## Contributor notes
 
-- **Never name a future puzzle's answer** in a commit message, pull request or README note. Refer to puzzle numbers only. The repository is public.
+- **Never name a future puzzle's answer** in a commit message, pull request or README note. Refer to puzzle numbers only. The repository is public. Sources for new terms go in `private/term_sources_28.md`-style private files, never in the README or a commit message: a source address names its term.
 - Run `npm run review` after changing the puzzle rules or the schedule, and read the list.
 - Deploy a change to an upcoming puzzle before it freezes (see *Redacted* under *Play*).
 
@@ -150,6 +150,13 @@ The paragraphs below are history from before November 2026, when these pages wer
 **The actual deep-link bug, August 2026**: the term lookup itself was never wrong — `checkDeepLink()` always found the correct term. What was wrong was `jumpToTerm()`'s `scrollIntoView()` call, and only on a genuinely cold, first-ever page load (which is exactly what every real shared `/term/<slug>/` link produces, and exactly what none of the in-browser re-testing above happened to cover, since it reused an already-loaded page). `renderTerms()` injects all term cards synchronously, but the Tailwind CDN script generates matching utility CSS for that new content *reactively and asynchronously* — not within the same call — and on a cold cache, Google Fonts can also still be mid-fetch. `scrollIntoView()`, called immediately, computed its target offset against cards that hadn't been styled yet, landing on the wrong scroll position even though the correct element was found and (briefly) highlighted. This is also the root cause of the original "wrong alphabetical neighbor" report from the prior pass: unstyled cards render shorter, so the computed offset systematically undershoots toward whatever's earlier in the (alphabetically sorted) list. Confirmed by reproducing through the actual static-page → redirect → fresh-load path (not just by setting the hash on an already-loaded page, which never showed the bug) for multiple terms, including the two specific ones from both bug reports. Fixed by waiting for `document.fonts.ready` plus two animation frames before scrolling, then verifying after the scroll lands and re-issuing it once if a late layout shift still moved the target — a fixed delay alone wasn't reliable enough in repeated testing. Re-verified through the real redirect path multiple times after the fix, each time first confirming the test tab's scroll actually works (a completely separate, unrelated sandbox quirk surfaced during this investigation: a browser tab that's been through enough automated interactions can stop responding to *any* programmatic scroll, `window.scrollTo()` included — a testing-environment artifact, not anything the app does).
 
 **Homepage had no Open Graph tags at all, August 2026**: `index.html` never got the same treatment as the per-term pages above — it had a plain `<meta name="description">` and nothing else, so LinkedIn (and any other crawler) had no `og:` tags to build a preview card from, hence the "content is blocked" placeholder LinkedIn shows when it can't unfurl a link. Confirmed via `curl` (matching what a non-JS-executing crawler actually sees) that this was a missing-metadata gap, not a `robots.txt` block — `robots.txt` allows everything. Added static `og:`/`twitter:` tags directly to `index.html`'s `<head>`, alongside the existing description tag — no JS injection needed, since it's the same content on every homepage visit. Also created a real 1200×630 social-preview image (`images/og-image.png`) matching the site's actual palette, logo treatment, and headline copy, rather than reusing the square `icon-512.png` the way the per-term pages currently do as a stopgap (see *Known gaps* below) — a square image gets cropped oddly in a wide card layout. Deliberately did not touch `scripts/generate_term_pages.py` or regenerate `term/`, and deliberately did not add the new image to `sw.js`'s offline precache list, since it's never rendered inside the app itself — only ever fetched by crawlers. **Not verified against the live site**: confirming with LinkedIn's Post Inspector (linkedin.com/post-inspector) and forcing a re-crawl to clear any cached "blocked" result has to happen after this deploys — do that once it's live.
+
+## Redacted leak guards and saved games, 2 December 2026
+
+- **Other abbreviations.** A clue or hint that spells out an abbreviation beside its words, in either order, now holds the puzzle (checked before and after any words are hidden). Hiding shared words can leave one abbreviation reading like another. Two puzzles (#35 and #123 at the time) were held under it. `npm run sweep` reads every scheduled puzzle, frozen or not, for the answer as a word, the answer with an ending, abbreviations spelled out, and initials from any expansion, and writes `private/puzzle_sweep.md`. Frozen hits are reported, never changed.
+- **Between puzzles.** After the deal, puzzles of the same length class are swapped (after the fixed ones only) so that no answer shows, as a word or as the start of a longer word, in the clue or hint of a puzzle in the 14 days before it, and answers sharing their first four letters are at least 14 days apart (also never in adjacent weeks). A pair that cannot be separated is listed in `private/puzzle_candidates.md`; one frozen pair (#3 and #6) is.
+- **Saved games.** `rx_red_<n>` now holds `{ id, guesses }`. A saved game whose `id` is not the puzzle's, or with any guess of the wrong length, is ignored silently. A legacy array is kept only up to `LEGACY_THROUGH` in `js/play-core.js` (the frozen number when this shipped); `rx_decoded` is untouched.
+- Schedule dealt again from #7. New entries: see the 386 to 402 note below. `CACHE_NAME` is `rxplained-v64`.
 
 ## Redacted hardening, 1 December 2026
 
@@ -264,10 +271,10 @@ Valid `category` values: `Doctor Speak`, `Money Talk`, `Legal Says`, `Behind the
 - **Deep links**: the new slug and all six alias slugs (including the old-title one) resolve and highlight the entry; the static legacy page redirects to `/#term=<new slug>`; an unknown slug still shows the "couldn't find that term" toast. 383 terms, no duplicate slugs, Doctor Speak 100, category counts unchanged, so none of the hardcoded counts (hero badge, `og:`/`twitter:` descriptions, README intro, file tree, category-balance line) needed to change. `CACHE_NAME` is now `rxplained-v52`. axe-core reports only the pre-existing `region` notice on the cookie-consent banner while it is on screen; nothing from this change.
 - **Copy to confirm** (added exactly as supplied): the Art Directors Club details (founded 1920, New York, ADC Annual Awards and the ADC Cube, now part of The One Club for Creativity) and the ADC/DWI description are the user's own copy and were not independently checked.
 
-**386 → 394, 2 December 2026 (batch 28: eight single-word entries)**: added `Copay`, `Premium`, `Rebate` (Money Talk), `Generic` (Doctor Speak), `Label`, `Labeling`, `Sample` (Legal Says) and `Detailer` (Behind the Ad). Text was supplied already checked against its sources (healthcare.gov glossary, FDA generic-drugs Q&A and Drugs@FDA glossary, 21 U.S.C. 321(m), 21 CFR 203.3, Medicaid Drug Rebate Program page) and is added as supplied. Aliases: `Copay` (`copayment`, `co-payment`) and `Detailer` (`detail rep`, `pharma sales rep`); the rest have none.
-- **Overlap with existing entries**: `Generic` sits beside `Generic Drug / Generic Equivalent` and `Sample` beside `Drug Sample / Sampling`. The new ones give the plain one-word definition (FDA's wording; 21 CFR 203.3), the older ones the industry framing. Neither was edited. `Copay` complements `Co-pay Card / Coupon Program` and `Copay Card Tag`; `Label` and `Labeling` complement `Off Label`, `Class Labeling` and `Label Carve-Out (Skinny Label)`.
-- **Redacted**: the schedule only grew at its end; no earlier puzzle moved (the frozen-puzzle guard ran and passed).
-- Term pages, `sitemap.xml` and counts regenerated; `CACHE_NAME` is `rxplained-v63`. The two unused `terms_master_v2.json` / `v3.json` snapshots were not touched.
+**386 → 402, 2 December 2026 (batch 28: sixteen entries)**: added sixteen single-word entries, text only, no schema changes. Two names in the supplied batch were left out as near-duplicates of existing entries; their static pages redirect to those entries (`LEGACY_REDIRECTS`). A third candidate was left out for the same reason, and one more was left out because its primary source could not be read. Every added definition was checked against a primary source before it went in. **The sources are recorded in `private/term_sources_28.md`, which is not committed, because source addresses can name future puzzle answers.** Any further batch should do the same, and its commit message should say only "added N terms".
+- Duplicate check: exact and fuzzy, against every term name and alias, before anything was added.
+- Search ranking was checked for every new name; no other query changed.
+- Term pages and `sitemap.xml` regenerated; counts updated; `CACHE_NAME` is `rxplained-v64`.
 
 **383 → 386, November 2026 (compliance and interface entries)**: added `FCA (False Claims Act)` (Legal Says; aliases `False Claims Act`, `qui tam`, `whistleblower suit`), `EHR (Electronic Health Record)` (Doctor Speak; aliases `electronic health record`, `electronic medical record`, `EMR`) and `Dark Patterns` (Behind the Ad; aliases `deceptive design`, `deceptive design patterns`, `manipulative design`), all with `sponsored: false` and `sponsoredBy: null`, `aliases` last.
 - **Pre-check**: `FCA`, `False Claims`, `qui tam`, `EHR`, `electronic health record`, `EMR`, `electronic medical record`, `dark pattern`, `deceptive design` and `manipulative design` appeared nowhere in any term, alias or definition, so nothing was skipped. None of the 12 new slugs (three terms plus nine aliases) collides with an existing term, alias or the legacy ADC slug.
@@ -351,7 +358,7 @@ Five lines a day, chosen from the player's local date, so everyone with the same
 
 | Key | Holds |
 |---|---|
-| `rx_red_<n>` | Guesses for puzzle n, as a list of words |
+| `rx_red_<n>` | Saved game for puzzle n: `{ id, guesses }` (an old plain list is read only for the first few puzzles; see Saved games) |
 | `rx_decoded` | Term slugs decoded; only ever added to |
 | `rxplained:saved-terms` | Saved terms |
 | `rxplained:study:v1` | Study progress |
@@ -421,7 +428,7 @@ Written against the repo as it is, so future handoff prompts can start from fact
 | `rxplained:saved-terms` | JSON array of term slugs |
 | `rxplained:study:v1` | `{ "<slug>": { "status": "known" \| "learning", "updatedAt": <ms> } }` |
 | `rx_lens` | `"pitch"`, `"both"` or `"reality"` |
-| `rx_red_<n>` | JSON array of guesses for Redacted puzzle n |
+| `rx_red_<n>` | JSON `{ id, guesses }` for Redacted puzzle n |
 | `rx_decoded` | JSON array of decoded term slugs |
 | `rxplained:analytics-consent` | `"granted"` or `"denied"` |
 | `rxplained:install-dismissed` | `"1"` once dismissed |
@@ -481,7 +488,7 @@ Google Analytics 4 (measurement ID `G-N4ED2WXE30`), consent-gated — nothing lo
 ## Known gaps before public launch
 
 - **Fuse.js and canvas-confetti** still come from public CDNs. They are precached, so offline works after the first visit.
-- **Category balance**: current breakdown is Behind the Ad 151, Doctor Speak 102, Money Talk 57, Legal Says 61, Ask Your Doctor 23. "Ask Your Doctor" (DTC/consumer culture) remains the smallest category by a wide margin — 6.0% of the dataset, now a hair under the 6.0% at the original 283-entry baseline (17/283 = 6.01% → 23/394 = 5.84%; it had drifted up to 6.2% and has since been diluted by the oncology and compliance additions), so the correction passes haven't changed the underlying imbalance in any meaningful way. Accurate to the source material, but worth a dedicated content pass if DTC/consumer-facing content is meant to be a bigger part of the product.
+- **Category balance**: current breakdown is Behind the Ad 153, Doctor Speak 109, Money Talk 57, Legal Says 60, Ask Your Doctor 23. "Ask Your Doctor" (DTC/consumer culture) remains the smallest category by a wide margin — 6.0% of the dataset, now a hair under the 6.0% at the original 283-entry baseline (17/283 = 6.01% → 23/402 = 5.72%; it had drifted up to 6.2% and has since been diluted by the oncology and compliance additions), so the correction passes haven't changed the underlying imbalance in any meaningful way. Accurate to the source material, but worth a dedicated content pass if DTC/consumer-facing content is meant to be a bigger part of the product.
 - **Icons** are a placeholder monogram, not final brand artwork — swap `icons/icon-192.png` and `icons/icon-512.png` before shipping.
 - **Social preview image**: the homepage has a real branded 1200×630 image (`images/og-image.png`, added August 2026), but per-term OG/Twitter tags still reuse `icon-512.png` (square) as a stopgap — a square image gets cropped oddly in a wide `summary_large_image`-style card. Worth swapping the per-term pages to reuse `images/og-image.png` (or a per-term-branded variant) — update the image URL in `scripts/generate_term_pages.py` and regenerate.
 - **Text-to-speech** relies on the browser's built-in `speechSynthesis` — not universal (no support shows a toast instead of failing silently), and voice quality varies by OS/browser.

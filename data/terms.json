@@ -3601,15 +3601,6 @@
     "aliases": []
   },
   {
-    "term": "Generic",
-    "category": "Doctor Speak",
-    "playful": "The same medicine in a plainer outfit. Same active ingredient, same way of working in the body, none of the brand-name styling.",
-    "real": "A medication created to be the same as an already marketed brand-name drug, with the same active ingredient, strength, dosage form, and route of administration, and the same quality standards.",
-    "sponsored": false,
-    "sponsoredBy": null,
-    "aliases": []
-  },
-  {
     "term": "Label",
     "category": "Legal Says",
     "playful": "The drug's own biography, approved by the FDA: what it treats, who should take it, and what can go wrong.",
@@ -3623,15 +3614,6 @@
     "category": "Legal Says",
     "playful": "The legal word for all the printed matter that travels with a product: the box, the insert, every leaflet tucked inside. Wider than the sticker on the bottle.",
     "real": "Under the Federal Food, Drug, and Cosmetic Act, all labels and other written, printed, or graphic matter upon an article or its containers or wrappers, or accompanying the article (21 U.S.C. 321(m)).",
-    "sponsored": false,
-    "sponsoredBy": null,
-    "aliases": []
-  },
-  {
-    "term": "Sample",
-    "category": "Legal Says",
-    "playful": "A free unit of a prescription drug, handed out to promote it and never to be sold. Federal rules decide who may give them out and how.",
-    "real": "Under 21 CFR 203.3, a drug sample is a unit of a prescription drug that is not intended to be sold and is intended to promote the sale of the drug.",
     "sponsored": false,
     "sponsoredBy": null,
     "aliases": []
@@ -3653,6 +3635,100 @@
     "category": "Money Talk",
     "playful": "Money a drugmaker sends back after the sale, which is why the sticker price is never the whole story.",
     "real": "A payment from a drug manufacturer after the sale. In the Medicaid Drug Rebate Program, manufacturers pay rebates to states on a quarterly basis.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Placebo",
+    "category": "Doctor Speak",
+    "playful": "The look-alike with nothing active in it. It looks the same as the real treatment and is given the same way, so a trial has something to compare the real effects against.",
+    "real": "An inactive substance or other intervention that looks the same as, and is given the same way as, an active drug or treatment being tested. The effects of the active drug or other intervention are compared to the effects of the placebo.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Median",
+    "category": "Doctor Speak",
+    "playful": "The number in the middle of the lineup. Put every measurement in order and the median is the one sitting in the center.",
+    "real": "A statistics term for the middle value in a set of measurements.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Relapse",
+    "category": "Doctor Speak",
+    "playful": "When the improvement doesn't last. The disease, or its signs and symptoms, comes back after a stretch of getting better.",
+    "real": "The return of a disease or its signs and symptoms after a period of improvement. It can also mean going back to using an addictive substance or behavior, such as cigarette smoking.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Cohort",
+    "category": "Doctor Speak",
+    "playful": "A group of people who share something in common, followed together as a study goes on.",
+    "real": "A group of individuals who share a common trait, such as birth year. In medicine, a cohort is a group that is part of a clinical trial or study and is observed over a period of time.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Protocol",
+    "category": "Doctor Speak",
+    "playful": "The study's whole plan, written down: why it is being run, how it is designed, and what gets measured.",
+    "real": "A complete written description of the research plan and procedures for a clinical study, including the background, objectives, design, and measurements.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Sponsor",
+    "category": "Doctor Speak",
+    "playful": "Whoever got the study going and still calls the shots. It can be an organization or a single person.",
+    "real": "The organization or person who initiates the study and who has authority and control over the study.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Blinded",
+    "category": "Doctor Speak",
+    "playful": "Nobody is told who got which treatment. In a single-blinded study that is the patients; in a double-blinded study their doctors are kept in the dark too.",
+    "real": "Describes a type of study in which the patients (single-blinded), or the patients and their doctors (double-blinded), do not know which drug or treatment is being given. The opposite of a blinded study is an open label study.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": [
+      "blinded study",
+      "single-blinded",
+      "double-blinded"
+    ]
+  },
+  {
+    "term": "Endpoint",
+    "category": "Doctor Speak",
+    "playful": "The finish line a trial is measured against: an event or result that can be measured objectively to show whether the treatment helped. Survival, symptom relief and a tumor disappearing are all examples.",
+    "real": "In clinical trials, an event or outcome that can be measured objectively to determine whether the intervention being studied is beneficial. The endpoints of a clinical trial are usually included in the study objectives. Examples include survival, improvements in quality of life, relief of symptoms, and disappearance of the tumor.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Bleed",
+    "category": "Behind the Ad",
+    "playful": "Artwork that carries on past the edge of the page, so a trim that lands a hair off cuts through color instead of leaving a white line.",
+    "real": "The area where objects at the page edge extend beyond the trim line, so slight misalignment during printing or trimming does not leave white gaps. Adobe notes that the industry-standard bleed is typically 0.125 inches (3 mm), but you should check the requirements with your print provider.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Cookie",
+    "category": "Behind the Ad",
+    "playful": "A small note a website hands your browser to hang on to, so the site can recognize you on the next request.",
+    "real": "A small piece of data a server sends to a user's web browser. The browser may store it and send it back to the same server with later requests, which lets a web application remember state information, such as whether a user is signed in.",
     "sponsored": false,
     "sponsoredBy": null,
     "aliases": []

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rxplained-v62';
+const CACHE_NAME = 'rxplained-v63';
 const APP_SHELL = [
   './',
   './browse/',

@@ -3578,5 +3578,83 @@
       "deceptive design patterns",
       "manipulative design"
     ]
+  },
+  {
+    "term": "Copay",
+    "category": "Money Talk",
+    "playful": "The flat fee, say $20, you hand over for a covered visit or service once your deductible has been met. Insurance picks up the rest.",
+    "real": "A fixed amount that you pay for a covered health care service after you have paid your deductible.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": [
+      "copayment",
+      "co-payment"
+    ]
+  },
+  {
+    "term": "Premium",
+    "category": "Money Talk",
+    "playful": "The monthly bill for having insurance at all, owed whether or not you ever see a doctor.",
+    "real": "The amount you pay for your health insurance every month. It is separate from other costs such as the deductible, copayments, and coinsurance.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Generic",
+    "category": "Doctor Speak",
+    "playful": "The same medicine in a plainer outfit. Same active ingredient, same way of working in the body, none of the brand-name styling.",
+    "real": "A medication created to be the same as an already marketed brand-name drug, with the same active ingredient, strength, dosage form, and route of administration, and the same quality standards.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Label",
+    "category": "Legal Says",
+    "playful": "The drug's own biography, approved by the FDA: what it treats, who should take it, and what can go wrong.",
+    "real": "The FDA-approved label is the description of a drug product that covers its indication, who should take it, side effects, and patient safety information.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Labeling",
+    "category": "Legal Says",
+    "playful": "The legal word for all the printed matter that travels with a product: the box, the insert, every leaflet tucked inside. Wider than the sticker on the bottle.",
+    "real": "Under the Federal Food, Drug, and Cosmetic Act, all labels and other written, printed, or graphic matter upon an article or its containers or wrappers, or accompanying the article (21 U.S.C. 321(m)).",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Sample",
+    "category": "Legal Says",
+    "playful": "A free unit of a prescription drug, handed out to promote it and never to be sold. Federal rules decide who may give them out and how.",
+    "real": "Under 21 CFR 203.3, a drug sample is a unit of a prescription drug that is not intended to be sold and is intended to promote the sale of the drug.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
+  },
+  {
+    "term": "Detailer",
+    "category": "Behind the Ad",
+    "playful": "The sales rep who walks into a doctor's office to talk through a drug, usually with a visual aid in hand.",
+    "real": "Under 21 CFR 203.3, a detailer is a type of representative: an employee or agent of a drug manufacturer or distributor who promotes the sale of prescription drugs and may solicit or receive written requests for drug samples.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": [
+      "detail rep",
+      "pharma sales rep"
+    ]
+  },
+  {
+    "term": "Rebate",
+    "category": "Money Talk",
+    "playful": "Money a drugmaker sends back after the sale, which is why the sticker price is never the whole story.",
+    "real": "A payment from a drug manufacturer after the sale. In the Medicaid Drug Rebate Program, manufacturers pay rebates to states on a quarterly basis.",
+    "sponsored": false,
+    "sponsoredBy": null,
+    "aliases": []
   }
 ]

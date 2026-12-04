@@ -5,3 +5,6 @@ __pycache__/
 private/
 puzzle_review.md
 puzzle_candidates.md
+# Browser suites: generated site copies and screenshots
+tests/browser/.site/
+tests/browser/.out/

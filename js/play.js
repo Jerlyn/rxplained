@@ -214,7 +214,8 @@
       if (state.won) addDecoded(puzzle.slug);     // also repairs a collection lost mid-write
       const url = app.termUrl(term);
       const next = puzzle.number < today.unlocked ? `<a class="btn" href="?n=${puzzle.number + 1}">Next puzzle</a>` : '';
-      const save = state.won ? '' : '<button type="button" class="btn" id="red-save">Add to Saved</button>';
+      // A toggle, as on every other page: the name stays "Add to Saved" and aria-pressed carries the state.
+      const save = `<button type="button" class="btn save-btn" id="red-save" data-save-slug="${esc(app.slugify(term.term))}" data-save-text aria-pressed="${app.isSaved(term)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${app.heartPath}"/></svg><span>Add to Saved</span></button>`;
       $('red-result').innerHTML = `
         <section class="result panel panel-lg" aria-labelledby="red-result-h">
           <h2 id="red-result-h" tabindex="-1">${state.won ? `Decoded in ${list.length}` : 'Not this time'}</h2>
@@ -239,17 +240,9 @@
           .then(() => announce(status, 'Result copied'))
           .catch(() => announce(status, 'Couldn’t copy automatically. Select the result text above and copy it.'));
       });
-      const saveButton = $('red-save');
-      if (saveButton) {
-        // A miss never changes the Saved list by itself; this button only ever adds.
-        const mark = () => {
-          if (!app.isSaved(term)) return;
-          saveButton.textContent = 'In your Saved list';
-          saveButton.setAttribute('aria-disabled', 'true');
-        };
-        mark();
-        saveButton.addEventListener('click', () => { if (!app.isSaved(term)) { app.toggleSave(term); mark(); } });
-      }
+      // The game never changes the Saved list by itself; only this button does (app.toggleSave keeps
+      // aria-pressed, the header count and every other copy of the term in step).
+      $('red-save').addEventListener('click', () => app.toggleSave(term));
     }
 
     form.addEventListener('submit', async (e) => {
@@ -275,7 +268,7 @@
       render({ fresh: true });
 
       const left = core.MAX_GUESSES - list.length;
-      let message = `Guess ${list.length}: ${core.describeGuess(word, puzzle.answer)}.`;
+      let message = `Guess ${list.length} of ${core.MAX_GUESSES}: ${core.describeGuess(word, puzzle.answer)}.`;
       if (state.won) message += ` Decoded in ${list.length}.`;
       else if (state.lost) message += ` Out of guesses. The term was ${term.term}.`;
       else {

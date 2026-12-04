@@ -2058,6 +2058,7 @@
   // res.json() has resolved with the complete, fully-parsed array — so there is no path where a
   // term lookup can run before the list is fully loaded. Keep fetch → parse → setData in one place.
   const app = new RxPlainedApp();
+  app.heartPath = HEART_PATH;
   window.app = app;
   fetch(`${BASE}data/terms.json`)
     .then((res) => res.json())

@@ -156,7 +156,8 @@ The paragraphs below are history from before November 2026, when these pages wer
 - **Board first.** The page now reads: heading row, the six guess rows, the guess field, the "In the term" line, the clue block (the letter-count bar, the clue, the hints), the tile key, the result, the collection. DOM order is the visual order; nothing is reordered with CSS. Headings: "Your guesses" (visually hidden, the board's label) and "Clue".
 - **Short top, on this page only.** "Back to Play" replaces the breadcrumb (still a `Breadcrumb` landmark). The intro is behind a "How to play" disclosure, and the puzzle line is one heading row ("Redacted #N" and "8 letters · guess 1 of 6"). There is no lens toggle or docked lens bar here, so the result always shows both sides. From 360 to 640px the header search folds behind a 44px button that opens the same combobox (Escape closes it back to the button; `/` opens it); below 360px the search row stays as it is.
 - **Compact board at 480px and below:** 40px rows, 4px gaps (an 8-letter tile is about 41 by 40px at 390px wide). Six rows are always drawn, so a guess never moves the field.
-- Measured with the consent banner up and down: at 375x667 the board starts 145px down, the field ends at 487px and the clue's first line at about 644px; at 390x844 the same. `CACHE_NAME` is `rxplained-v65`.
+- **Also:** without JavaScript the page says so and links to Browse and the Play hub; the spoken status after a guess starts "Guess N of 6"; the browser suites are in `tests/browser/` (see its README), and run against invented answers.
+- Measured with the consent banner up and down: at 375x667 the board starts 145px down, the field ends at 487px and the clue's first line at about 644px; at 390x844 the same. `CACHE_NAME` is `rxplained-v66`.
 
 ## Redacted leak guards and saved games, 2 December 2026
 
@@ -326,7 +327,7 @@ A term's short name (3 to 8 letters, A to Z) is the answer; the clue is its Pitc
 
 - **Scoring** is two-pass (exact matches first, then misplaced letters, limited by how many remain). Every tile has a letter, a corner glyph and a fill, and each row has a spoken label. Misplaced also has a dashed border. In the dark theme the fills invert, since a navy tile or black bar would vanish.
 - **Hints**: the shelf after guess 2, the Reality (answer, parenthetical and stems removed) after guess 4.
-- **After a game**: both sides, the term page, a plain-text result to copy (glyphs, never emoji squares), and Next puzzle for past ones. A miss does not touch Saved; there is an "Add to Saved" button.
+- **After a game**: both sides, the term page, a plain-text result to copy (glyphs, never emoji squares), and Next puzzle for past ones. The game never changes Saved by itself; after a win or a loss, "Add to Saved" is a toggle (`aria-pressed`), like Save everywhere else.
 - **Collection and archive**: "Decoded N of M", where M is the whole pool so the bar never goes backward, and every unlocked puzzle with its status.
 
 **Build** (`scripts/build-puzzles.mjs`). Eligible: the name before ` (`, ` / `, ` & ` or ` vs. ` is one 3 to 8 letter word, the name does not hold several terms, and the entry has no `"nopuzzle": true` (the one optional field the puzzle adds; none has it yet). A puzzle is **held**, not published, if any of these is true:

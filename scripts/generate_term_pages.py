@@ -134,6 +134,12 @@ def lens(label_id):
     return fill(template("lens"), {"label_id": label_id})
 
 
+SEARCH_TOGGLE = ('<button id="search-toggle" type="button" class="btn search-toggle" aria-expanded="false" '
+                 'aria-controls="header-search-form" aria-label="Search">'
+                 '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" '
+                 'stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg></button>')
+
+
 def render_page(*, page, base, title, description, canonical, content, nav=None,
                 head_extra="", og_description=None, og_image=None, large_card=False,
                 core=False, script=None):
@@ -147,6 +153,8 @@ def render_page(*, page, base, title, description, canonical, content, nav=None,
         "nav_saved": current if nav == "saved" else "",
         "nav_play": nav_play,
         "nav_study": current if page == "study" else "",
+        # Redacted only: on phones the search row folds behind a button, so the board starts higher.
+        "search_toggle": "\n    " + SEARCH_TOGGLE if page == "redacted" else "",
     })
     large = large_card
     return fill(template("layout"), {
@@ -327,7 +335,7 @@ def build_static_pages(terms):
         canonical=f"{BASE_URL}/play/redacted/", large_card=True, script="play.js", core=True,
         head_extra=f'<link rel="canonical" href="{BASE_URL}/play/redacted/">\n'
                    '<link rel="preload" href="../../data/puzzles.json" as="fetch" crossorigin>',
-        content=fill(template("redacted"), {"lens_page": lens("lens-label-page")})))
+        content=template("redacted")))
     write(ROOT / "play" / "pitch" / "index.html", render_page(
         page="pitch", base="../../", nav="play-sub", title="Pitch or Reality? — RxPlained",
         description="Five lines a day from the pharma advertising dictionary. Is each one the playful take or the official definition?",

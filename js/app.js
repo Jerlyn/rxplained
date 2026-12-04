@@ -397,6 +397,7 @@
           else if (!this.dom.submitModal.classList.contains('hidden')) this.closeSubmitModal();
           // Study is a page, not a dialog, so it is deliberately last in this chain: a real modal
           // open on top of it should eat Escape first.
+          else if (document.body.classList.contains('search-open') && $('header-search-form').contains(document.activeElement)) this.setSearchOpen(false, true);
           else if (this.studyOpen) this.leaveStudy(`${BASE}play/`);
         } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
           const el = document.activeElement;
@@ -549,6 +550,20 @@
         });
       }
       this.bindLensObserver();
+
+      // Redacted, 360 to 640px wide: the search row stays folded until this button opens it.
+      const toggle = $('search-toggle');
+      if (toggle) toggle.addEventListener('click', () => this.setSearchOpen(toggle.getAttribute('aria-expanded') !== 'true', true));
+    }
+
+    setSearchOpen(open, focus = false) {
+      const toggle = $('search-toggle');
+      if (!toggle) return;
+      toggle.setAttribute('aria-expanded', String(open));
+      document.body.classList.toggle('search-open', open);
+      if (!open) (this.searchBoxes || []).forEach((box) => { if (box.form.id === 'header-search-form') box.close(); });
+      this.measure();
+      if (focus) (open ? $('header-search') : toggle).focus();
     }
 
     // Publishes the height of everything pinned over the page, for CSS (scroll padding, bar
@@ -641,6 +656,8 @@
       const sticky = getComputedStyle(this.dom.header).position === 'sticky';
       if (hero && (!this.heroGone || !sticky)) { hero.focus(); return; }
       if (PAGE === 'home') this.setCompactSearch(true);
+      const toggle = $('search-toggle');
+      if (toggle && toggle.offsetParent) this.setSearchOpen(true);
       $('header-search').focus();
     }
 

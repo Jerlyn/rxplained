@@ -1,12 +1,24 @@
-<div class="pagehead">
+<div class="pagehead red-head">
   <div class="wrap game-wrap">
-    <nav aria-label="Breadcrumb"><p class="crumb"><a href="../../">Home</a> <span aria-hidden="true">/</span> <a href="../">Play</a> <span aria-hidden="true">/</span> <span>Redacted</span></p></nav>
-    <h1 tabindex="-1">Redacted</h1>
-    <p class="page-lede">A term has been blacked out. Read the clue and guess it in six tries.</p>
+    <div class="red-head-row">
+      <nav aria-label="Breadcrumb"><a class="red-back" href="../"><span aria-hidden="true">←</span> Back to Play</a></nav>
+      <button type="button" class="btn red-how-btn" id="red-how-btn" aria-expanded="false" aria-controls="red-how">How to play</button>
+    </div>
+    <div class="red-title">
+      <h1 tabindex="-1" id="red-h1">Redacted</h1>
+      <p class="mono-label red-meta" id="red-meta"></p>
+    </div>
+    <div class="red-how" id="red-how" hidden>
+      <p>A term from the dictionary has been blacked out. Read the clue and guess it in six tries.</p>
+      <ul>
+        <li>Each guess has as many letters as the term. The tiles show which letters are in the term and where; the tile key is under the clue.</li>
+        <li>Hint 1 (the shelf) unlocks after your second guess, and Hint 2 (the official definition) after your fourth.</li>
+        <li>A new puzzle unlocks every day. Earlier ones are in the archive at the bottom of the page.</li>
+      </ul>
+    </div>
   </div>
 </div>
 <div class="wrap game-wrap page-body">
   <div id="red-root" class="game-root"></div>
-  <template id="red-lens"><div class="lens-row lens-row-start" data-lens-row><span class="mono-label" id="lens-label-page">Show me</span>{{lens_page}}</div></template>
   <noscript><p>Redacted needs JavaScript.</p></noscript>
 </div>

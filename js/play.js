@@ -71,6 +71,12 @@
   // ---------- Redacted ----------
   async function redacted() {
     const root = $('red-root');
+    const how = $('red-how-btn');
+    how.addEventListener('click', () => {
+      const open = how.getAttribute('aria-expanded') !== 'true';
+      how.setAttribute('aria-expanded', String(open));
+      $('red-how').hidden = !open;
+    });
     let data;
     try {
       // The board needs only the puzzle file, so it is drawn without waiting for the dictionary.
@@ -103,28 +109,32 @@
 
     if (puzzle) {
       const legend = ['correct', 'misplaced', 'absent'].map((m) => `<li><span class="tile tile-key tile-${m}" aria-hidden="true">${core.GLYPH[m]}</span>${core.MEANING[m]}</li>`).join('');
+      // Board, then the guess field, then the clue: DOM order is the visual order.
       top = `
-        <p class="mono-label red-meta">Puzzle #${puzzle.number}${puzzle.number === today.today ? ' (today)' : ''} &middot; ${length} letters<span id="red-turn"></span></p>
+        <section class="red-play" aria-labelledby="red-board-h">
+          <h2 id="red-board-h" class="sr-only">Your guesses</h2>
+          <ol class="board" id="red-board" aria-labelledby="red-board-h"></ol>
+          <form id="red-form" class="guess-form" novalidate>
+            <label for="red-input" class="form-label">Your guess (${length} letters)</label>
+            <div class="guess-row-input">
+              <input id="red-input" type="text" class="field-input guess-input" maxlength="${length}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="red-error">
+              <button type="submit" class="btn btn-primary">Guess</button>
+            </div>
+            <p id="red-error" class="guess-error" role="alert"></p>
+          </form>
+          <p class="red-letters" id="red-letters"></p>
+        </section>
         <section class="red-clue panel panel-lg" aria-labelledby="red-clue-h">
-          <h2 id="red-clue-h" class="tag">The clue (The Pitch)</h2>
+          <h2 id="red-clue-h" class="tag">Clue</h2>
           <p class="red-count">The term: <span class="redact redact-count" style="width:${length * 0.8}em" role="img" aria-label="redacted term"></span> <span>(${length} letters)</span></p>
           <p class="red-text">${withBars(puzzle.clue)}</p>
           <div id="red-hint1"></div>
           <div id="red-hint2"></div>
         </section>
         <ul class="red-legend" aria-label="Tile key">${legend}</ul>
-        <ol class="board" id="red-board" aria-label="Your guesses"></ol>
-        <p class="red-letters" id="red-letters"></p>
-        <form id="red-form" class="guess-form" novalidate>
-          <label for="red-input" class="form-label">Your guess (${length} letters)</label>
-          <div class="guess-row-input">
-            <input id="red-input" type="text" class="field-input guess-input" maxlength="${length}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-describedby="red-error">
-            <button type="submit" class="btn btn-primary">Guess</button>
-          </div>
-          <p id="red-error" class="guess-error" role="alert"></p>
-        </form>
         <div id="red-result"></div>
         <p id="red-status" class="sr-only" role="status"></p>`;
+      $('red-h1').textContent = `Redacted #${puzzle.number}`;
     }
     root.innerHTML = `${intro}${top}<section id="red-collection" class="collection" aria-labelledby="red-collection-h"></section>`;
 
@@ -176,7 +186,7 @@
     function render({ fresh = false } = {}) {
       const list = guesses();
       const state = core.gameState(list, puzzle.answer);
-      $('red-turn').textContent = state.done ? '' : ` · guess ${list.length + 1} of ${core.MAX_GUESSES}`;
+      $('red-meta').textContent = `${length} letters${state.done ? '' : ` · guess ${list.length + 1} of ${core.MAX_GUESSES}`}`;
       $('red-hint1').innerHTML = hint(state.done || list.length >= core.SHELF_HINT_AFTER,
         `<strong>Hint 1.</strong> Shelf: ${esc(puzzle.shelf)}.`, `Hint 1 (the shelf) unlocks after guess ${core.SHELF_HINT_AFTER}.`);
       $('red-hint2').innerHTML = hint(state.done || list.length >= core.REALITY_HINT_AFTER,
@@ -209,7 +219,6 @@
         <section class="result panel panel-lg" aria-labelledby="red-result-h">
           <h2 id="red-result-h" tabindex="-1">${state.won ? `Decoded in ${list.length}` : 'Not this time'}</h2>
           <p>The term was <a href="${url}">${app.formatTermHTML(term.term)}</a>. Here are both sides:</p>
-          ${$('red-lens').innerHTML}
           <div class="pair">
             <section class="pane pane-pitch"><h3 class="pane-label"><span aria-hidden="true">🎭</span> The Pitch (Playful)</h3><p>${esc(term.playful)}</p></section>
             <section class="pane pane-real"><h3 class="pane-label"><span aria-hidden="true">📋</span> The Reality (Official)</h3><p>${esc(term.real)}</p></section>
@@ -223,8 +232,6 @@
           </div>
           <p id="red-copy-status" class="status-line" role="status"></p>
         </section>`;
-      app.setLens(app.readLens());
-      app.bindLensObserver();
       $('red-copy').addEventListener('click', () => {
         const status = $('red-copy-status');
         Promise.resolve()

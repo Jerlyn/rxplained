@@ -638,6 +638,50 @@
   @media (prefers-color-scheme: dark) { .archive a { border-color: var(--line); } .archive a[aria-current="true"] { border-color: var(--teal); } }
   .archive small { font: 500 0.75rem/1.4 var(--font-mono); color: var(--muted); }
 
+  /* Redacted: a short top, so on a phone the board, the guess field and the clue's first line
+     share the first screen. Order on the page is the DOM order; nothing here reorders. */
+  .red-head { padding: 4px 0 6px; }
+  .red-head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+  .red-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; font-weight: 600; }
+  .red-how-btn { padding: 0 14px; }
+  .red-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+  .red-head h1 { margin: 0; font-size: clamp(1.375rem, 4vw, 2rem); line-height: 1.25; }
+  .red-head .red-meta { min-height: 1.4em; margin: 0; }
+  .red-how { margin-top: 8px; padding: 12px 16px; border: 2px solid var(--hair); border-radius: var(--radius-control); background: var(--solid); }
+  .red-how > * + * { margin-top: 8px; }
+  .red-how ul { padding-left: 1.2em; list-style: disc; }
+  .red-how li + li { margin-top: 4px; }
+  html[data-page="redacted"] .game-root { margin-top: 6px; }
+  .red-play + .red-clue { margin-top: 16px; }
+  /* the lens toggle is not on this page, so the answer always shows both sides */
+  html[data-page="redacted"] .result .pane { display: block; }
+  @media (min-width: 901px) { html[data-page="redacted"] .result .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* compact board on phones: 40px rows, 4px gaps (about 41 by 40px tiles for 8 letters at 390px) */
+  @media (max-width: 480px) {
+    .board, .board .guess-row { gap: 4px; }
+    .board .tile { min-height: 40px; font-size: 1.15rem; }
+    .board .guess-row .tile-correct, .board .guess-row .tile-misplaced, .board .guess-row .tile-absent { padding-top: 6px; }
+    .board .tile-glyph { font-size: 0.6875rem; }
+    .red-play .guess-form { margin-top: 10px; }
+    .red-play .guess-input, .red-play .guess-row-input .btn { min-height: 48px; }
+  }
+  /* search toggle (Redacted only): from 360 to 640px the search row stays folded until opened */
+  .search-toggle { display: none; }
+  @media (max-width: 640px) {
+    html[data-page="redacted"] .header-row { min-height: 56px; }
+  }
+  @media (min-width: 360px) and (max-width: 640px) {
+    html[data-page="redacted"] .search-toggle { display: inline-flex; min-width: 44px; padding: 0; }
+    html[data-page="redacted"] .search-toggle svg { width: 20px; height: 20px; }
+    html[data-page="redacted"] body:not(.search-open) .search-header { display: none; }
+  }
+  /* ...and logo, nav, Study and the toggle share one row: the 379px squeeze, up to 520px */
+  @media (min-width: 380px) and (max-width: 520px) {
+    html[data-page="redacted"] .site-header .header-row { width: calc(100% - 20px); column-gap: 5px; }
+    html[data-page="redacted"] .nav-link { padding: 0 6px; }
+    html[data-page="redacted"] .site-header .study-open { flex-direction: column; gap: 2px; min-width: 48px; padding: 0 6px; font-size: 0.6875rem; }
+  }
+
   /* Pitch or Reality? */
   .pr-count { margin: 8px 0 12px; }
   .game-card { background: var(--tint); }
